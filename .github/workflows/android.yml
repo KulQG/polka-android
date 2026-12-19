@@ -22,8 +22,22 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Check preinstalled Android SDK
+        id: android-sdk
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ -f "$sdk/platforms/android-34/android.jar" && -x "$sdk/build-tools/34.0.0/aapt2" ]]; then
+            echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Android SDK
+        if: steps.android-sdk.outputs.ready != 'true'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platforms;android-34 build-tools;34.0.0'
+          log-accepted-android-sdk-licenses: 'false'
       - name: Test and build APK
         run: sh gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease
       - name: Compare release tag with APK version
