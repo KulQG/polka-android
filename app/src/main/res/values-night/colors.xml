@@ -1,0 +1,23 @@
+<resources>
+    <color name="canvas">#151419</color>
+    <color name="paper">#201E26</color>
+    <color name="ink">#F0ECF4</color>
+    <color name="muted">#B4ADBE</color>
+    <color name="line">#403A49</color>
+    <color name="accent">#B5A0FF</color>
+    <color name="lavender">#342B4D</color>
+    <color name="green">#A2D8B5</color>
+    <color name="green_bg">#203D2D</color>
+    <color name="input">#29252F</color>
+    <color name="hint">#B4ADBE</color>
+    <color name="action">#C6B7FF</color>
+    <color name="on_accent">#211440</color>
+    <color name="neutral_badge">#302B35</color>
+    <color name="error">#FFAAB8</color>
+    <color name="arrows">#AAAFA0EF</color>
+    <color name="map_canvas">#17191C</color>
+    <color name="map_purple">#B5A0FF</color>
+    <color name="map_green">#36835D</color>
+    <color name="map_cluster">#64518D</color>
+    <color name="map_ring">#D3C9E6</color>
+</resources>

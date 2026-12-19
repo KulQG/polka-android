@@ -1,0 +1,52 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Test and build APK
+        run: sh gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease
+      - name: Compare release tag with APK version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          build = json.loads(Path("app/build/outputs/apk/release/output-metadata.json").read_text())
+          apk = build["elements"][0]
+          version = apk["versionName"]
+          assert re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", version)
+          assert os.environ["GITHUB_REF_NAME"] == "v" + version, "Tag must match versionName"
+          assert apk["versionCode"] > 3, "This app already shipped versionCode 3"
+          PY
+      - name: Upload unsigned APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: polka-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
