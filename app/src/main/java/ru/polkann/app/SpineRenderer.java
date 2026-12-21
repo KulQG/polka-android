@@ -67,6 +67,10 @@ public final class SpineRenderer {
         return Color.rgb((int)(Color.red(a)*(1-f)+Color.red(b)*f),(int)(Color.green(a)*(1-f)+Color.green(b)*f),(int)(Color.blue(a)*(1-f)+Color.blue(b)*f));
     }
     public static void draw(Canvas canvas, RectF bounds, String title, String author) {
+        draw(canvas, bounds, title, author, true);
+    }
+
+    static void draw(Canvas canvas, RectF bounds, String title, String author, boolean showTitle) {
         if(bounds.width()<=0 || bounds.height()<=0) return;
         int save=canvas.save();
         canvas.translate(bounds.left,bounds.top);
@@ -105,8 +109,8 @@ public final class SpineRenderer {
             Path d=new Path(); d.moveTo(50,23);d.lineTo(54,28);d.lineTo(50,33);d.lineTo(46,28);d.close();canvas.drawPath(d,p);
         }
         p.setStyle(Paint.Style.FILL);
-        drawTitle(canvas,p,title==null || title.trim().isEmpty()?"Без названия":title.trim(),ink);
-        int artSave=canvas.save(); canvas.translate(3,240); canvas.scale(.94f,.94f);
+        if (showTitle) drawTitle(canvas,p,title==null || title.trim().isEmpty()?"Без названия":title.trim(),ink);
+        int artSave=canvas.save(); canvas.translate(3,showTitle ? 240 : 145); canvas.scale(.94f,.94f);
         SpineArt.draw(canvas,m,foil,shadow); canvas.restoreToCount(artSave);
         canvas.restoreToCount(save);
     }
