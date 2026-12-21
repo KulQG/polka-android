@@ -187,7 +187,7 @@ public final class ShelfActivity extends Activity {
         add.setOnClickListener(view -> BookEditor.open(this, null, null, null, this::refreshBooks));
         footer.addView(add, new LinearLayout.LayoutParams(MATCH, dp(53)));
         page.addView(footer, new LinearLayout.LayoutParams(MATCH, WRAP));
-        page.addView(AppNavigation.create(this, true), new LinearLayout.LayoutParams(MATCH, WRAP));
+        page.addView(AppNavigation.create(this, AppNavigation.Tab.SHELF), new LinearLayout.LayoutParams(MATCH, WRAP));
         setContentView(page);
     }
 

@@ -60,7 +60,8 @@ public final class MainActivity extends Activity {
     private static final String SEARCH_AUTHOR = "search_author";
 
     static void openSearch(Activity activity, String title, String author) {
-        Intent intent = new Intent(activity, MainActivity.class);
+        Intent intent = new Intent(activity, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         if (title != null) intent.putExtra(SEARCH_TITLE, title);
         if (author != null) intent.putExtra(SEARCH_AUTHOR, author);
         activity.startActivity(intent);
@@ -173,7 +174,7 @@ public final class MainActivity extends Activity {
         resultsSection = results();
         content.addView(resultsSection, new FrameLayout.LayoutParams(-1, -1));
         screen.addView(searchForm());
-        screen.addView(AppNavigation.create(this, false));
+        screen.addView(AppNavigation.create(this, AppNavigation.Tab.SEARCH));
         setContentView(screen);
         screen.requestFocus();
 
@@ -195,12 +196,26 @@ public final class MainActivity extends Activity {
                     state.getString("searchAuthor", ""), branchId));
             }
             if (state.getBoolean("filtersOpen")) setFilters(true, false);
-        } else if (getIntent().hasExtra(SEARCH_TITLE) || getIntent().hasExtra(SEARCH_AUTHOR)) {
-            title.setText(getIntent().getStringExtra(SEARCH_TITLE));
-            author.setText(getIntent().getStringExtra(SEARCH_AUTHOR));
-            submit();
+        } else {
+            applySearchIntent(getIntent());
         }
         BookEditor.restore(this, state, this::refreshShelfActions);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        applySearchIntent(intent);
+    }
+
+    private void applySearchIntent(Intent intent) {
+        if (!intent.hasExtra(SEARCH_TITLE) && !intent.hasExtra(SEARCH_AUTHOR)) return;
+        title.setText(intent.getStringExtra(SEARCH_TITLE));
+        author.setText(intent.getStringExtra(SEARCH_AUTHOR));
+        selectedLibrary = null;
+        refreshLibraryLabel();
+        availableOnly.setChecked(false);
+        submit();
     }
 
     @Override protected void onResume() {
