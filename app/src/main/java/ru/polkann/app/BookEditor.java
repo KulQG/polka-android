@@ -40,6 +40,7 @@ public final class BookEditor {
 
     private final Activity activity;
     private final long id;
+    private final long wishId;
     private final Runnable onSaved;
     private final EditText title;
     private final EditText author;
@@ -57,10 +58,20 @@ public final class BookEditor {
 
     public static void open(Activity activity, ReadingBook existing, String title, String author,
                             Runnable onSaved) {
+        open(activity, existing, 0, title, author, onSaved);
+    }
+
+    static void openWish(Activity activity, ReadingBook wish, Runnable changed) {
+        open(activity, null, wish.id, wish.title, wish.author, changed);
+    }
+
+    private static void open(Activity activity, ReadingBook existing, long wishId, String title,
+                             String author, Runnable onSaved) {
         BookEditor current = activeEditor(activity);
         if (current != null) return;
         Bundle draft = new Bundle();
         draft.putLong("id", existing == null ? 0 : existing.id);
+        draft.putLong("wishId", wishId);
         draft.putString("title", existing == null ? BookStore.trim(title) : existing.title);
         draft.putString("author", existing == null ? BookStore.trim(author) : existing.author);
         draft.putString("review", existing == null ? "" : existing.review);
@@ -93,6 +104,7 @@ public final class BookEditor {
     private BookEditor(Activity activity, Bundle draft, Runnable onSaved) {
         this.activity = activity;
         this.id = draft.getLong("id");
+        this.wishId = draft.getLong("wishId");
         this.onSaved = onSaved;
         this.readDate = draft.getString("readDate", "");
         scroll = new ScrollView(activity);
@@ -151,7 +163,8 @@ public final class BookEditor {
         form.addView(saveError);
 
         dialog = new AlertDialog.Builder(activity)
-                .setTitle(id == 0 ? "Добавить книгу" : "Редактировать запись")
+                .setTitle(wishId != 0 ? "Отметить прочитанной"
+                        : id == 0 ? "Добавить книгу" : "Редактировать запись")
                 .setView(scroll)
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Сохранить", null)
@@ -265,7 +278,7 @@ public final class BookEditor {
         }
         BookStore.SaveResult result;
         try {
-            result = BookStore.save(activity, id, enteredTitle,
+            result = BookStore.save(activity, id, wishId, enteredTitle,
                     author.getText().toString(), review.getText().toString(), readDate,
                     Math.round(rating.getRating() * 2));
         } catch (SQLiteException exception) {
@@ -292,6 +305,7 @@ public final class BookEditor {
     private Bundle draft() {
         Bundle state = new Bundle();
         state.putLong("id", id);
+        state.putLong("wishId", wishId);
         state.putString("title", title.getText().toString());
         state.putString("author", author.getText().toString());
         state.putString("review", review.getText().toString());

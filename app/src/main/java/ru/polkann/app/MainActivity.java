@@ -73,7 +73,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService libraryExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService stocks = Executors.newFixedThreadPool(5);
     private final Map<Integer, Catalog.Edition> editions = new LinkedHashMap<>();
-    private final Map<String, Boolean> onShelf = new LinkedHashMap<>();
+    private final Map<String, ShelfStatus> shelfStatuses = new LinkedHashMap<>();
     private final Set<String> expanded = new HashSet<>();
     private final Collator collator = Collator.getInstance(Locale.forLanguageTag("ru"));
 
@@ -89,7 +89,7 @@ public final class MainActivity extends Activity {
     private ImageButton filterToggle;
     private LibraryMap resultMap;
     private TextView mapBookTitle;
-    private Button mapShelfAction;
+    private Button mapShelfAction, mapWishAction;
     private String mapBookKey;
     private List<Book> foundBooks = new ArrayList<>();
     private ValueAnimator filterAnimation;
@@ -101,6 +101,8 @@ public final class MainActivity extends Activity {
     private int generation, nextPage, total;
     private boolean loading, filtersOpen, mapMode, fitResultsMap;
     private String error = "";
+
+    private record ShelfStatus(boolean read, ReadingBook wish) {}
 
     private static final class Book {
         final String key, title, author;
@@ -225,7 +227,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshShelfActions() {
-        onShelf.clear();
+        shelfStatuses.clear();
         if (query != null) queueRender();
     }
 
@@ -469,8 +471,9 @@ public final class MainActivity extends Activity {
         resultMapActions.addView(mapNext, nextPosition);
         add(resultMapPanel, resultMapActions, 5);
         mapShelfAction = button("", false);
-        mapShelfAction.setVisibility(View.GONE);
-        add(resultMapPanel, mapShelfAction, 5);
+        mapWishAction = wishButton();
+        bindBookActions(mapShelfAction, mapWishAction, null);
+        add(resultMapPanel, bookActions(mapShelfAction, mapWishAction), 5);
         section.addView(resultMapPanel, new LinearLayout.LayoutParams(-1, 0, 1));
         changeMode(false);
         return section;
@@ -657,7 +660,7 @@ public final class MainActivity extends Activity {
     private void startSearch(Catalog.Query nextQuery) {
         query = nextQuery;
         editions.clear();
-        onShelf.clear();
+        shelfStatuses.clear();
         foundBooks = new ArrayList<>();
         mapModeButton.setEnabled(false);
         expanded.clear();
@@ -827,7 +830,7 @@ public final class MainActivity extends Activity {
 
     private void renderMap(Book selectedBook) {
         mapBookTitle.setText(selectedBook == null ? "" : selectedBook.title);
-        bindShelfAction(mapShelfAction, selectedBook);
+        bindBookActions(mapShelfAction, mapWishAction, selectedBook);
         resultMarkers = selectedBook == null ? new ArrayList<>() : availableLibraries(selectedBook.editions);
         List<LibraryMap.Marker> points = new ArrayList<>();
         for (LibraryMap.Marker marker : resultMarkers) if (marker.library.onMap()) points.add(marker);
@@ -873,8 +876,9 @@ public final class MainActivity extends Activity {
         if (!book.author.isEmpty()) add(card, text(book.author, 13, MUTED, false), 4);
 
         Button shelfAction = button("", false);
-        bindShelfAction(shelfAction, book);
-        add(card, shelfAction, 8);
+        Button wishAction = wishButton();
+        bindBookActions(shelfAction, wishAction, book);
+        add(card, bookActions(shelfAction, wishAction), 8);
 
         String editionsKey = "editions/" + book.key;
         Button editionsButton = disclosure(editionCount(book.editions.size()), editionsKey);
@@ -903,19 +907,42 @@ public final class MainActivity extends Activity {
         add(cards, card, 10);
     }
 
-    private void bindShelfAction(Button action, Book book) {
+    private LinearLayout bookActions(Button shelfAction, Button wishAction) {
+        LinearLayout actions = row();
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.addView(shelfAction, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams wishPosition = new LinearLayout.LayoutParams(0, -2, 1);
+        wishPosition.setMarginStart(dp(6));
+        actions.addView(wishAction, wishPosition);
+        return actions;
+    }
+
+    private Button wishButton() {
+        Button wish = button("", false);
+        wish.setBackground(ripple(LAVENDER, 10, NONE));
+        return wish;
+    }
+
+    private void bindBookActions(Button shelfAction, Button wishAction, Book book) {
         if (book == null) {
-            action.setVisibility(View.GONE);
+            shelfAction.setVisibility(View.GONE);
+            wishAction.setVisibility(View.GONE);
             return;
         }
-        boolean saved = onShelf.computeIfAbsent(book.key,
-            key -> BookStore.find(this, book.title, book.author) != null);
-        action.setVisibility(View.VISIBLE);
-        action.setText(saved ? "На полке" : "Я прочитал");
-        action.setOnClickListener(v -> {
-            ReadingBook existing = BookStore.find(this, book.title, book.author);
-            BookEditor.open(this, existing, book.title, book.author, this::refreshShelfActions);
+        ShelfStatus status = shelfStatuses.computeIfAbsent(book.key, key -> {
+            boolean read = BookStore.findRead(this, book.title, book.author) != null;
+            return new ShelfStatus(read, read ? null : BookStore.findWish(this, book.title, book.author));
         });
+        shelfAction.setVisibility(View.VISIBLE);
+        shelfAction.setText(status.read() ? "На полке" : "Я прочитал");
+        shelfAction.setOnClickListener(v -> {
+            ReadingBook existing = BookStore.findRead(this, book.title, book.author);
+            ReadingBook wish = existing == null ? BookStore.findWish(this, book.title, book.author) : null;
+            if (wish != null) BookEditor.openWish(this, wish, this::refreshShelfActions);
+            else BookEditor.open(this, existing, book.title, book.author, this::refreshShelfActions);
+        });
+        WishActions.bind(this, wishAction, book.title, book.author,
+            status.read(), status.wish(), this::refreshShelfActions);
     }
 
     private void renderBranch(LinearLayout card, Book book, Branch branch, boolean freeOnly) {

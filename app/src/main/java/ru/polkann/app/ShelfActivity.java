@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.ColorStateList;
+import android.database.sqlite.SQLiteException;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -50,15 +51,15 @@ public final class ShelfActivity extends Activity {
     private static final DateTimeFormatter READING_DATE = DateTimeFormatter.ofPattern("d MMMM uuuu", RU);
 
     private final ArrayList<ReadingBook> books = new ArrayList<>();
-    private TextView counter;
+    private final ArrayList<ReadingBook> wishes = new ArrayList<>();
+    private TextView readTab, wishTab, emptyTitle, emptyText, addBook, findBook;
     private RackIcon modeIcon;
     private FrameLayout content;
-    private LinearLayout empty;
+    private ScrollView empty;
     private ShelfRack rack;
-    private ListView list;
-    private BookRows adapter;
-    private boolean listMode;
-    private boolean loaded;
+    private ListView list, wishList;
+    private BookRows adapter, wishAdapter;
+    private boolean listMode, wishMode;
     private Dialog activeDetail;
     private long activeBookId;
 
@@ -70,14 +71,17 @@ public final class ShelfActivity extends Activity {
         AppTheme.apply(this);
         super.onCreate(state);
         listMode = getPreferences(MODE_PRIVATE).getBoolean("reading_list", false);
+        wishMode = state != null ? state.getBoolean("wish_mode")
+                : getPreferences(MODE_PRIVATE).getBoolean("wish_mode", false);
         buildPage();
         refreshBooks();
         if (state != null) {
-            list.setSelectionFromTop(state.getInt("list_position"), state.getInt("list_offset"));
+            restoreListPosition(state, list, "list");
+            restoreListPosition(state, wishList, "wish");
             long openBook = state.getLong("open_book");
-            for (ReadingBook book : books) {
+            for (ReadingBook book : wishMode ? wishes : books) {
                 if (book.id == openBook) {
-                    showDetail(book);
+                    showDetail(book, wishMode);
                     break;
                 }
             }
@@ -94,11 +98,21 @@ public final class ShelfActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putInt("list_position", list.getFirstVisiblePosition());
-        View first = list.getChildAt(0);
-        state.putInt("list_offset", first == null ? 0 : first.getTop());
+        state.putBoolean("wish_mode", wishMode);
+        saveListPosition(state, list, "list");
+        saveListPosition(state, wishList, "wish");
         state.putLong("open_book", activeBookId);
         BookEditor.saveState(this, state);
+    }
+
+    private static void saveListPosition(Bundle state, ListView list, String prefix) {
+        state.putInt(prefix + "_position", list.getFirstVisiblePosition());
+        View first = list.getChildAt(0);
+        state.putInt(prefix + "_offset", first == null ? 0 : first.getTop());
+    }
+
+    private static void restoreListPosition(Bundle state, ListView list, String prefix) {
+        list.setSelectionFromTop(state.getInt(prefix + "_position"), state.getInt(prefix + "_offset"));
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -126,69 +140,102 @@ public final class ShelfActivity extends Activity {
         title.setAutoSizeTextTypeUniformWithConfiguration(21, 39, 1, TypedValue.COMPLEX_UNIT_SP);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) title.setAccessibilityHeading(true);
         heading.addView(title, new LinearLayout.LayoutParams(0, dp(52), 1f));
-        RackIcon preferences = new RackIcon(RackIcon.GEAR);
-        preferences.setContentDescription("Настройки");
-        preferences.setOnClickListener(view -> showSettings());
-        heading.addView(preferences, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        page.addView(heading, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        LinearLayout metadata = new LinearLayout(this);
-        metadata.setGravity(Gravity.CENTER_VERTICAL);
-        metadata.setPadding(dp(20), 0, dp(13), 0);
-        counter = label("", 21, R.color.ink, SERIF);
-        counter.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        metadata.addView(counter, new LinearLayout.LayoutParams(0, WRAP, 1f));
         modeIcon = new RackIcon(RackIcon.LIST);
         modeIcon.setOnClickListener(view -> {
             listMode = !listMode;
             getPreferences(MODE_PRIVATE).edit().putBoolean("reading_list", listMode).apply();
             updateDisplay();
         });
-        metadata.addView(modeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        page.addView(metadata, new LinearLayout.LayoutParams(MATCH, WRAP));
+        heading.addView(modeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        RackIcon preferences = new RackIcon(RackIcon.GEAR);
+        preferences.setContentDescription("Настройки");
+        preferences.setOnClickListener(view -> showSettings());
+        heading.addView(preferences, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        page.addView(heading, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setBackground(shape(color(R.color.input), 15));
+        tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
+        readTab = shelfTab(tabs, false, 1f);
+        wishTab = shelfTab(tabs, true, 1.24f);
+        LinearLayout.LayoutParams tabPosition = new LinearLayout.LayoutParams(MATCH, WRAP);
+        tabPosition.setMargins(dp(18), dp(4), dp(18), dp(8));
+        page.addView(tabs, tabPosition);
 
         content = new FrameLayout(this);
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        rack = new ShelfRack(this, night, this::showDetail);
+        rack = new ShelfRack(this, night, book -> showDetail(book, false));
         content.addView(rack, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        list = new ListView(this);
-        list.setDivider(null);
-        list.setClipToPadding(false);
-        list.setPadding(dp(16), dp(3), dp(16), dp(4));
-        adapter = new BookRows();
-        list.setAdapter(adapter);
-        list.setOnItemClickListener((parent, view, index, id) -> showDetail(books.get(index)));
-        content.addView(list, new FrameLayout.LayoutParams(MATCH, MATCH));
+        adapter = new BookRows(books, false);
+        wishAdapter = new BookRows(wishes, true);
+        list = bookList(adapter);
+        wishList = bookList(wishAdapter);
 
-        empty = column();
-        empty.setPadding(dp(24), dp(12), dp(24), dp(30));
-        empty.setGravity(Gravity.CENTER);
+        empty = new ScrollView(this);
+        empty.setFillViewport(true);
+        LinearLayout emptyContent = column();
+        emptyContent.setPadding(dp(24), dp(12), dp(24), dp(22));
+        emptyContent.setGravity(Gravity.CENTER);
         RackIcon ornament = new RackIcon(RackIcon.EMPTY);
         ornament.setBackground(shape(color(R.color.lavender), 25));
         LinearLayout.LayoutParams emblem = new LinearLayout.LayoutParams(dp(67), dp(67));
         emblem.bottomMargin = dp(15);
-        empty.addView(ornament, emblem);
-        TextView emptyTitle = label("Здесь будут ваши книги", 25, R.color.ink, SERIF);
+        emptyContent.addView(ornament, emblem);
+        emptyTitle = label("", 25, R.color.ink, SERIF);
         emptyTitle.setGravity(Gravity.CENTER);
-        empty.addView(emptyTitle, new LinearLayout.LayoutParams(MATCH, WRAP));
-        TextView emptyText = label("Добавьте прочитанную книгу, оценку или отзыв.", 15, R.color.muted, Typeface.DEFAULT);
+        emptyContent.addView(emptyTitle, new LinearLayout.LayoutParams(MATCH, WRAP));
+        emptyText = label("", 15, R.color.muted, Typeface.DEFAULT);
         emptyText.setGravity(Gravity.CENTER);
-        addBelow(empty, emptyText, WRAP, 7);
+        addBelow(emptyContent, emptyText, WRAP, 7);
+        empty.addView(emptyContent, new ScrollView.LayoutParams(MATCH, WRAP));
         content.addView(empty, new FrameLayout.LayoutParams(MATCH, MATCH));
         page.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
-        LinearLayout footer = column();
+        LinearLayout footer = new LinearLayout(this);
         footer.setPadding(dp(18), dp(6), dp(18), dp(9));
-        TextView add = action("+ Добавить книгу", true, false);
-        add.setTypeface(SERIF);
-        add.setTextSize(21);
-        add.setOnClickListener(view -> BookEditor.open(this, null, null, null, this::refreshBooks));
-        footer.addView(add, new LinearLayout.LayoutParams(MATCH, dp(53)));
+        addBook = action("+ Добавить книгу", true, false);
+        addBook.setMinHeight(dp(53));
+        addBook.setOnClickListener(view -> {
+            if (wishMode) WishActions.addManually(this, this::refreshBooks);
+            else BookEditor.open(this, null, null, null, this::refreshBooks);
+        });
+        footer.addView(addBook, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        findBook = action("Найти в каталоге", false, false);
+        findBook.setMinHeight(dp(53));
+        findBook.setOnClickListener(view -> MainActivity.openSearch(this, null, null));
+        LinearLayout.LayoutParams findPosition = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        findPosition.setMarginStart(dp(7));
+        footer.addView(findBook, findPosition);
         page.addView(footer, new LinearLayout.LayoutParams(MATCH, WRAP));
         page.addView(AppNavigation.create(this, AppNavigation.Tab.SHELF), new LinearLayout.LayoutParams(MATCH, WRAP));
         setContentView(page);
+    }
+
+    private TextView shelfTab(LinearLayout tabs, boolean showWishes, float weight) {
+        TextView tab = action("", false, false);
+        tab.setTextSize(14);
+        tab.setMinHeight(dp(48));
+        tab.setPadding(dp(4), dp(4), dp(4), dp(4));
+        tab.setOnClickListener(view -> {
+            wishMode = showWishes;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("wish_mode", wishMode).apply();
+            updateDisplay();
+        });
+        tabs.addView(tab, new LinearLayout.LayoutParams(0, WRAP, weight));
+        return tab;
+    }
+
+    private ListView bookList(BookRows rows) {
+        ListView view = new ListView(this);
+        view.setDivider(null);
+        view.setClipToPadding(false);
+        view.setPadding(dp(16), dp(3), dp(16), dp(4));
+        view.setAdapter(rows);
+        view.setOnItemClickListener((parent, row, index, id) -> showDetail(rows.getItem(index), rows.wished));
+        content.addView(view, new FrameLayout.LayoutParams(MATCH, MATCH));
+        return view;
     }
 
     private void showSettings() {
@@ -203,20 +250,26 @@ public final class ShelfActivity extends Activity {
 
     private void refreshBooks() {
         List<ReadingBook> stored = BookStore.list(this);
-        if (loaded && sameBooks(stored)) return;
-        loaded = true;
-        books.clear();
-        books.addAll(stored);
-        rack.setBooks(books);
-        adapter.notifyDataSetChanged();
+        if (!sameBooks(stored, books)) {
+            books.clear();
+            books.addAll(stored);
+            rack.setBooks(books);
+            adapter.notifyDataSetChanged();
+        }
+        List<ReadingBook> storedWishes = BookStore.wishes(this);
+        if (!sameBooks(storedWishes, wishes)) {
+            wishes.clear();
+            wishes.addAll(storedWishes);
+            wishAdapter.notifyDataSetChanged();
+        }
         updateDisplay();
     }
 
-    private boolean sameBooks(List<ReadingBook> stored) {
-        if (stored.size() != books.size()) return false;
-        for (int i = 0; i < books.size(); i++) {
+    private boolean sameBooks(List<ReadingBook> stored, List<ReadingBook> current) {
+        if (stored.size() != current.size()) return false;
+        for (int i = 0; i < current.size(); i++) {
             ReadingBook saved = stored.get(i);
-            ReadingBook displayed = books.get(i);
+            ReadingBook displayed = current.get(i);
             if (saved.id != displayed.id || saved.ratingHalf != displayed.ratingHalf
                     || !Objects.equals(saved.title, displayed.title)
                     || !Objects.equals(saved.author, displayed.author)
@@ -227,21 +280,32 @@ public final class ShelfActivity extends Activity {
     }
 
     private void updateDisplay() {
-        int count = books.size();
-        int last = count % 10;
-        int lastTwo = count % 100;
-        String unit = lastTwo >= 11 && lastTwo <= 14 ? "книг"
-                : last == 1 ? "книга" : last >= 2 && last <= 4 ? "книги" : "книг";
-        counter.setText(count + " " + unit);
-        empty.setVisibility(count == 0 ? View.VISIBLE : View.GONE);
-        rack.setVisibility(count > 0 && !listMode ? View.VISIBLE : View.GONE);
-        list.setVisibility(count > 0 && listMode ? View.VISIBLE : View.GONE);
-        modeIcon.setVisibility(count == 0 ? View.INVISIBLE : View.VISIBLE);
+        updateTab(readTab, "Прочитано · " + books.size(), !wishMode);
+        updateTab(wishTab, "Хочу прочитать · " + wishes.size(), wishMode);
+        boolean hasBooks = !books.isEmpty();
+        empty.setVisibility((wishMode ? wishes.isEmpty() : !hasBooks) ? View.VISIBLE : View.GONE);
+        emptyTitle.setText(wishMode ? "Что прочитать дальше?" : "Здесь будут ваши книги");
+        emptyText.setText(wishMode ? "Сохраняйте здесь книги, к которым хотите вернуться."
+                : "Добавьте прочитанную книгу, оценку или отзыв.");
+        rack.setVisibility(!wishMode && hasBooks && !listMode ? View.VISIBLE : View.GONE);
+        list.setVisibility(!wishMode && hasBooks && listMode ? View.VISIBLE : View.GONE);
+        wishList.setVisibility(wishMode && !wishes.isEmpty() ? View.VISIBLE : View.GONE);
+        modeIcon.setVisibility(!wishMode && hasBooks ? View.VISIBLE : View.GONE);
         modeIcon.setSymbol(listMode ? RackIcon.RACK : RackIcon.LIST);
         modeIcon.setContentDescription(listMode ? "Показать стеллаж" : "Показать список");
+        addBook.setTypeface(wishMode ? MEDIUM : SERIF);
+        addBook.setTextSize(wishMode ? 15 : 21);
+        findBook.setVisibility(wishMode ? View.VISIBLE : View.GONE);
     }
 
-    private void showDetail(ReadingBook book) {
+    private void updateTab(TextView tab, String text, boolean selected) {
+        tab.setText(text);
+        tab.setSelected(selected);
+        tab.setTextColor(color(selected ? R.color.action : R.color.muted));
+        tab.setBackground(ripple(selected ? color(R.color.lavender) : Color.TRANSPARENT, 12));
+    }
+
+    private void showDetail(ReadingBook book, boolean wished) {
         if (activeDetail != null) activeDetail.dismiss();
         Dialog dialog = new Dialog(this);
         activeDetail = dialog;
@@ -276,7 +340,9 @@ public final class ShelfActivity extends Activity {
         if (!TextUtils.isEmpty(book.author)) {
             addBelow(info, label(book.author, 15, R.color.muted, Typeface.DEFAULT), WRAP, 5);
         }
-        if (book.ratingHalf > 0) {
+        if (wished) {
+            addBelow(info, label("Хочу прочитать", 13, R.color.action, MEDIUM), WRAP, 11);
+        } else if (book.ratingHalf > 0) {
             RatingStars stars = new RatingStars(book.ratingHalf);
             LinearLayout.LayoutParams rating = new LinearLayout.LayoutParams(dp(102), dp(18));
             rating.topMargin = dp(12);
@@ -304,10 +370,11 @@ public final class ShelfActivity extends Activity {
             addBelow(card, review, WRAP, 4);
         }
 
-        TextView edit = action("Редактировать", true, false);
+        TextView edit = action(wished ? "Я прочитал" : "Редактировать", true, false);
         edit.setOnClickListener(view -> {
             dialog.dismiss();
-            BookEditor.open(this, book, null, null, this::refreshBooks);
+            if (wished) BookEditor.openWish(this, book, this::refreshBooks);
+            else BookEditor.open(this, book, null, null, this::refreshBooks);
         });
         addBelow(card, edit, dp(48), 19);
 
@@ -320,7 +387,7 @@ public final class ShelfActivity extends Activity {
 
         LinearLayout bottom = new LinearLayout(this);
         TextView remove = action("Удалить", false, true);
-        remove.setOnClickListener(view -> confirmDelete(book, dialog));
+        remove.setOnClickListener(view -> confirmDelete(book, wished, dialog));
         bottom.addView(remove, new LinearLayout.LayoutParams(0, dp(48), 1f));
         TextView close = action("Закрыть", false, false);
         close.setOnClickListener(view -> dialog.dismiss());
@@ -341,13 +408,20 @@ public final class ShelfActivity extends Activity {
         }
     }
 
-    private void confirmDelete(ReadingBook book, Dialog detail) {
+    private void confirmDelete(ReadingBook book, boolean wished, Dialog detail) {
         new AlertDialog.Builder(this)
-                .setTitle("Удалить книгу?")
-                .setMessage("«" + book.title + "» будет удалена с полки вместе с оценкой и отзывом.")
+                .setTitle(wished ? "Удалить из списка?" : "Удалить книгу?")
+                .setMessage("«" + book.title + "» будет удалена " + (wished
+                        ? "из списка «Хочу прочитать»." : "с полки вместе с оценкой и отзывом."))
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить", (dialog, which) -> {
-                    if (BookStore.delete(this, book.id)) {
+                    boolean done;
+                    try {
+                        done = wished ? BookStore.deleteWish(this, book.id) : BookStore.delete(this, book.id);
+                    } catch (SQLiteException exception) {
+                        done = false;
+                    }
+                    if (done) {
                         detail.dismiss();
                         refreshBooks();
                     } else {
@@ -418,13 +492,21 @@ public final class ShelfActivity extends Activity {
     }
 
     private final class BookRows extends BaseAdapter {
-        @Override public int getCount() { return books.size(); }
-        @Override public ReadingBook getItem(int position) { return books.get(position); }
+        private final List<ReadingBook> entries;
+        private final boolean wished;
+
+        BookRows(List<ReadingBook> entries, boolean wished) {
+            this.entries = entries;
+            this.wished = wished;
+        }
+
+        @Override public int getCount() { return entries.size(); }
+        @Override public ReadingBook getItem(int position) { return entries.get(position); }
         @Override public long getItemId(int position) { return getItem(position).id; }
         @Override public boolean hasStableIds() { return true; }
 
         @Override public View getView(int position, View recycled, ViewGroup parent) {
-            BookRow row = recycled instanceof BookRow ? (BookRow) recycled : new BookRow();
+            BookRow row = recycled instanceof BookRow ? (BookRow) recycled : new BookRow(wished);
             row.bind(getItem(position));
             return row;
         }
@@ -432,18 +514,26 @@ public final class ShelfActivity extends Activity {
 
     private final class BookRow extends LinearLayout {
         private final View stripe;
+        private final BindingPreview binding;
         private final TextView name;
         private final TextView author;
         private final TextView rating;
 
-        BookRow() {
+        BookRow(boolean wished) {
             super(ShelfActivity.this);
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
             setMinimumHeight(dp(68));
             setPadding(dp(13), dp(8), dp(13), dp(8));
-            stripe = new View(ShelfActivity.this);
-            addView(stripe, new LinearLayout.LayoutParams(dp(5), dp(37)));
+            if (wished) {
+                stripe = null;
+                binding = new BindingPreview(null);
+                addView(binding, new LinearLayout.LayoutParams(dp(23), dp(82)));
+            } else {
+                binding = null;
+                stripe = new View(ShelfActivity.this);
+                addView(stripe, new LinearLayout.LayoutParams(dp(5), dp(37)));
+            }
             LinearLayout text = column();
             LinearLayout.LayoutParams textLayout = new LinearLayout.LayoutParams(0, WRAP, 1f);
             textLayout.leftMargin = dp(11);
@@ -460,6 +550,7 @@ public final class ShelfActivity extends Activity {
             LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(WRAP, WRAP);
             right.leftMargin = dp(10);
             addView(rating, right);
+            if (wished) rating.setVisibility(View.GONE);
         }
 
         void bind(ReadingBook book) {
@@ -467,18 +558,24 @@ public final class ShelfActivity extends Activity {
             author.setText(book.author);
             author.setVisibility(TextUtils.isEmpty(book.author) ? View.GONE : View.VISIBLE);
             rating.setText(book.ratingHalf == 0 ? "" : "★ " + ratingText(book.ratingHalf));
-            stripe.setBackground(shape(SpineRenderer.clothColor(book.title, book.author), 3));
+            if (binding != null) binding.bind(book);
+            else stripe.setBackground(shape(SpineRenderer.clothColor(book.title, book.author), 3));
         }
     }
 
     private final class BindingPreview extends View {
-        private final ReadingBook book;
+        private ReadingBook book;
         private final RectF bounds = new RectF();
 
         BindingPreview(ReadingBook book) {
             super(ShelfActivity.this);
             this.book = book;
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void bind(ReadingBook book) {
+            this.book = book;
+            invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {

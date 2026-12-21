@@ -28,7 +28,9 @@ import android.widget.Toast;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -50,6 +52,7 @@ public final class RecommendationActivity extends Activity {
     private TextView status;
     private LinearLayout results;
     private List<RecommendationEngine.Pick> shown;
+    private final Map<Button, RecommendationEngine.Pick> wishButtons = new LinkedHashMap<>();
 
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(AppTheme.wrap(base));
@@ -68,6 +71,7 @@ public final class RecommendationActivity extends Activity {
         if (firstRender) wish.setText(session.wish);
         session.onChanged = this::render;
         render();
+        if (!firstRender) refreshWishButtons();
         if (firstRender && session.scrollY > 0) {
             scroll.post(() -> scroll.scrollTo(0, session.scrollY));
         }
@@ -274,9 +278,11 @@ public final class RecommendationActivity extends Activity {
         boolean newResult = shown != null && !session.picks.isEmpty();
         shown = session.picks;
         results.removeAllViews();
+        wishButtons.clear();
         if (shown.isEmpty()) return;
         add(results, heading("Твоя подборка", 25), 0);
         for (RecommendationEngine.Pick pick : shown) add(results, card(pick), 11);
+        refreshWishButtons();
         if (newResult) scroll.post(() -> scroll.smoothScrollTo(0, results.getTop()));
     }
 
@@ -313,7 +319,15 @@ public final class RecommendationActivity extends Activity {
         Button find = button("Найти в библиотеках", false);
         find.setOnClickListener(v -> MainActivity.openSearch(this, pick.title(), pick.author()));
         add(card, find, 6);
+        Button wishAction = button("", false);
+        wishButtons.put(wishAction, pick);
+        add(card, wishAction, 6);
         return card;
+    }
+
+    private void refreshWishButtons() {
+        wishButtons.forEach((button, pick) ->
+                WishActions.bind(this, button, pick.title(), pick.author(), this::refreshWishButtons));
     }
 
     private static String availability(int count) {
