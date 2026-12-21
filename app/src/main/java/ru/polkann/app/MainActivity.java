@@ -7,6 +7,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -55,6 +56,15 @@ public final class MainActivity extends Activity {
     private int CANVAS, PAPER, INK, MUTED, LINE, PURPLE, LAVENDER, GREEN, GREEN_BG;
     private int INPUT, HINT, ACTION, ON_ACCENT, NEUTRAL_BADGE, ERROR;
     private static final int NONE = 0;
+    private static final String SEARCH_TITLE = "search_title";
+    private static final String SEARCH_AUTHOR = "search_author";
+
+    static void openSearch(Activity activity, String title, String author) {
+        Intent intent = new Intent(activity, MainActivity.class);
+        if (title != null) intent.putExtra(SEARCH_TITLE, title);
+        if (author != null) intent.putExtra(SEARCH_AUTHOR, author);
+        activity.startActivity(intent);
+    }
 
     private final Catalog catalog = new Catalog();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -62,6 +72,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService libraryExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService stocks = Executors.newFixedThreadPool(5);
     private final Map<Integer, Catalog.Edition> editions = new LinkedHashMap<>();
+    private final Map<String, Boolean> onShelf = new LinkedHashMap<>();
     private final Set<String> expanded = new HashSet<>();
     private final Collator collator = Collator.getInstance(Locale.forLanguageTag("ru"));
 
@@ -77,6 +88,7 @@ public final class MainActivity extends Activity {
     private ImageButton filterToggle;
     private LibraryMap resultMap;
     private TextView mapBookTitle;
+    private Button mapShelfAction;
     private String mapBookKey;
     private List<Book> foundBooks = new ArrayList<>();
     private ValueAnimator filterAnimation;
@@ -128,7 +140,12 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(AppTheme.wrap(base));
+    }
+
     @Override public void onCreate(Bundle state) {
+        AppTheme.apply(this);
         super.onCreate(state);
         CANVAS = getColor(R.color.canvas);
         PAPER = getColor(R.color.paper);
@@ -156,6 +173,7 @@ public final class MainActivity extends Activity {
         resultsSection = results();
         content.addView(resultsSection, new FrameLayout.LayoutParams(-1, -1));
         screen.addView(searchForm());
+        screen.addView(AppNavigation.create(this, false));
         setContentView(screen);
         screen.requestFocus();
 
@@ -177,8 +195,23 @@ public final class MainActivity extends Activity {
                     state.getString("searchAuthor", ""), branchId));
             }
             if (state.getBoolean("filtersOpen")) setFilters(true, false);
+        } else if (getIntent().hasExtra(SEARCH_TITLE) || getIntent().hasExtra(SEARCH_AUTHOR)) {
+            title.setText(getIntent().getStringExtra(SEARCH_TITLE));
+            author.setText(getIntent().getStringExtra(SEARCH_AUTHOR));
+            submit();
         }
-        AppUpdater.check(this, false);
+        BookEditor.restore(this, state, this::refreshShelfActions);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (AppTheme.recreateIfChanged(this)) return;
+        refreshShelfActions();
+    }
+
+    private void refreshShelfActions() {
+        onShelf.clear();
+        if (query != null) queueRender();
     }
 
     private FrameLayout welcomeScreen() {
@@ -420,6 +453,9 @@ public final class MainActivity extends Activity {
         nextPosition.leftMargin = dp(6);
         resultMapActions.addView(mapNext, nextPosition);
         add(resultMapPanel, resultMapActions, 5);
+        mapShelfAction = button("", false);
+        mapShelfAction.setVisibility(View.GONE);
+        add(resultMapPanel, mapShelfAction, 5);
         section.addView(resultMapPanel, new LinearLayout.LayoutParams(-1, 0, 1));
         changeMode(false);
         return section;
@@ -606,6 +642,7 @@ public final class MainActivity extends Activity {
     private void startSearch(Catalog.Query nextQuery) {
         query = nextQuery;
         editions.clear();
+        onShelf.clear();
         foundBooks = new ArrayList<>();
         mapModeButton.setEnabled(false);
         expanded.clear();
@@ -775,6 +812,7 @@ public final class MainActivity extends Activity {
 
     private void renderMap(Book selectedBook) {
         mapBookTitle.setText(selectedBook == null ? "" : selectedBook.title);
+        bindShelfAction(mapShelfAction, selectedBook);
         resultMarkers = selectedBook == null ? new ArrayList<>() : availableLibraries(selectedBook.editions);
         List<LibraryMap.Marker> points = new ArrayList<>();
         for (LibraryMap.Marker marker : resultMarkers) if (marker.library.onMap()) points.add(marker);
@@ -819,6 +857,10 @@ public final class MainActivity extends Activity {
         card.addView(heading);
         if (!book.author.isEmpty()) add(card, text(book.author, 13, MUTED, false), 4);
 
+        Button shelfAction = button("", false);
+        bindShelfAction(shelfAction, book);
+        add(card, shelfAction, 8);
+
         String editionsKey = "editions/" + book.key;
         Button editionsButton = disclosure(editionCount(book.editions.size()), editionsKey);
         add(card, editionsButton, 3);
@@ -844,6 +886,21 @@ public final class MainActivity extends Activity {
         else if (failed || pending) add(card, text("Часть данных о филиалах недоступна.", 13, MUTED, false), 7);
         else if (branches.isEmpty()) add(card, text("Каталог не указал филиалы для этих изданий.", 13, MUTED, false), 7);
         add(cards, card, 10);
+    }
+
+    private void bindShelfAction(Button action, Book book) {
+        if (book == null) {
+            action.setVisibility(View.GONE);
+            return;
+        }
+        boolean saved = onShelf.computeIfAbsent(book.key,
+            key -> BookStore.find(this, book.title, book.author) != null);
+        action.setVisibility(View.VISIBLE);
+        action.setText(saved ? "На полке" : "Я прочитал");
+        action.setOnClickListener(v -> {
+            ReadingBook existing = BookStore.find(this, book.title, book.author);
+            BookEditor.open(this, existing, book.title, book.author, this::refreshShelfActions);
+        });
     }
 
     private void renderBranch(LinearLayout card, Book book, Branch branch, boolean freeOnly) {
@@ -1024,6 +1081,7 @@ public final class MainActivity extends Activity {
             state.putString("searchAuthor", query.author);
             if (query.libraryId != null) state.putInt("searchLibrary", query.libraryId);
         }
+        BookEditor.saveState(this, state);
         super.onSaveInstanceState(state);
     }
 
@@ -1042,6 +1100,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        BookEditor.close(this);
         AppUpdater.onDestroy(this);
         generation++;
         if (filterAnimation != null) filterAnimation.cancel();
