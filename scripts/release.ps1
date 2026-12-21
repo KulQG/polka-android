@@ -105,9 +105,8 @@ try {
     Write-Host "Release files: $stage"
 
     if ($Publish) {
-        $releasesJson = Invoke-ReleaseCommand $gh @('api', "repos/$repository/releases", '--paginate', '--slurp',
-            '--jq', 'flatten | map(select(.draft == false and .prerelease == false) | .tag_name)') 'Cannot check prior releases.'
-        $publishedTags = $releasesJson | ConvertFrom-Json -NoEnumerate
+        $publishedTags = Invoke-ReleaseCommand $gh @('api', "repos/$repository/releases", '--paginate',
+            '--jq', '.[] | select(.draft == false and .prerelease == false) | .tag_name') 'Cannot check prior releases.'
         foreach ($publishedTag in $publishedTags) {
             if ($publishedTag -match '^v([0-9]+\.[0-9]+(?:\.[0-9]+)?)$') {
                 if ([version]$version.name -le [version]$Matches[1]) { throw "Increment versionName after $publishedTag." }
