@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -52,7 +53,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends NavigationActivity {
     private int CANVAS, PAPER, INK, MUTED, LINE, PURPLE, LAVENDER, GREEN, GREEN_BG;
     private int INPUT, HINT, ACTION, ON_ACCENT, NEUTRAL_BADGE, ERROR;
     private static final int NONE = 0;
@@ -64,7 +65,7 @@ public final class MainActivity extends Activity {
                 .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         if (title != null) intent.putExtra(SEARCH_TITLE, title);
         if (author != null) intent.putExtra(SEARCH_AUTHOR, author);
-        activity.startActivity(intent);
+        NavigationActivity.open(activity, intent);
     }
 
     private final Catalog catalog = new Catalog();
@@ -176,8 +177,7 @@ public final class MainActivity extends Activity {
         resultsSection = results();
         content.addView(resultsSection, new FrameLayout.LayoutParams(-1, -1));
         screen.addView(searchForm());
-        screen.addView(AppNavigation.create(this, AppNavigation.Tab.SEARCH));
-        setContentView(screen);
+        setPage(screen, AppNavigation.Tab.SEARCH);
         screen.requestFocus();
 
         if (state != null) {
@@ -237,7 +237,9 @@ public final class MainActivity extends Activity {
         brand.setGravity(Gravity.CENTER_HORIZONTAL);
         brand.setAlpha(.32f);
         ImageView mark = new ImageView(this);
-        mark.setImageResource(R.drawable.polka_icon);
+        mark.setBackground(shape(PURPLE, 14, NONE));
+        mark.setImageResource(R.drawable.polka_mark);
+        mark.setImageTintList(ColorStateList.valueOf(ON_ACCENT));
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         brand.addView(mark, new LinearLayout.LayoutParams(dp(58), dp(58)));
         TextView name = text("Полка", 36, ACTION, false);
@@ -541,7 +543,7 @@ public final class MainActivity extends Activity {
         hideKeyboard();
         Dialog dialog = new Dialog(this);
         LinearLayout panel = column();
-        panel.setBackgroundColor(CANVAS);
+        panel.setBackground(shape(CANVAS, 24, NONE));
         panel.setPadding(dp(14), dp(12), dp(14), dp(10));
         LinearLayout toolbar = row();
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
@@ -568,7 +570,10 @@ public final class MainActivity extends Activity {
         picker.setMarkerAction(hits -> chooseMarker(hits, select));
         dialog.setContentView(panel);
         dialog.show();
-        if (dialog.getWindow() != null) dialog.getWindow().setLayout(-1, -1);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(-1, -1);
+        }
         loadPickerLibraries(dialog, picker, status, addresses, select);
     }
 
@@ -1080,7 +1085,7 @@ public final class MainActivity extends Activity {
     }
 
     private RippleDrawable ripple(int color, int radius, int stroke) {
-        return new RippleDrawable(ColorStateList.valueOf(0x29583dd0), shape(color, radius, stroke),
+        return new RippleDrawable(ColorStateList.valueOf(AppTheme.ripple(this)), shape(color, radius, stroke),
             shape(Color.WHITE, radius, NONE));
     }
 

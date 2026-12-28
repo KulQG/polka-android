@@ -1,81 +1,83 @@
 package ru.polkann.app;
 
-import android.app.Activity;
+import android.animation.ValueAnimator;
 import android.content.Intent;
-import android.content.res.ColorStateList;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.view.View;
-import android.widget.Button;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.view.Gravity;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 
-final class AppNavigation {
-    enum Tab { SHELF, SEARCH, RECOMMENDATIONS }
+final class AppNavigation extends LinearLayout {
+    enum Tab {
+        SHELF("Моя полка", R.drawable.ic_shelf),
+        SEARCH("Поиск", R.drawable.ic_search),
+        RECOMMENDATIONS("Для тебя", R.drawable.ic_recommendations);
 
-    private AppNavigation() {}
+        final String label;
+        final int icon;
 
-    static View create(Activity activity, Tab selected) {
-        LinearLayout bar = new LinearLayout(activity);
-        bar.setOrientation(LinearLayout.VERTICAL);
-        bar.setBackgroundColor(activity.getColor(R.color.canvas));
-        View line = new View(activity);
-        line.setBackgroundColor(activity.getColor(R.color.line));
-        bar.addView(line, new LinearLayout.LayoutParams(-1, dp(activity, 1)));
-
-        LinearLayout tabs = new LinearLayout(activity);
-        tabs.setPadding(dp(activity, 12), dp(activity, 5), dp(activity, 12), dp(activity, 5));
-        bar.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
-
-        Button shelf = tab(activity, "Моя полка", selected == Tab.SHELF);
-        Button search = tab(activity, "Поиск", selected == Tab.SEARCH);
-        Button recommendations = tab(activity, "Для тебя", selected == Tab.RECOMMENDATIONS);
-        shelf.setOnClickListener(v -> {
-            if (selected == Tab.SHELF) return;
-            activity.startActivity(new Intent(activity, ShelfActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        });
-        search.setOnClickListener(v -> {
-            if (selected != Tab.SEARCH) MainActivity.openSearch(activity, null, null);
-        });
-        recommendations.setOnClickListener(v -> {
-            if (selected == Tab.RECOMMENDATIONS) return;
-            activity.startActivity(new Intent(activity, RecommendationActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-        });
-        tabs.addView(shelf, new LinearLayout.LayoutParams(0, -2, 1));
-        for (Button button : new Button[]{search, recommendations}) {
-            LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(0, -2, 1);
-            position.setMarginStart(dp(activity, 6));
-            tabs.addView(button, position);
+        Tab(String label, int icon) {
+            this.label = label;
+            this.icon = icon;
         }
-        return bar;
     }
 
-    private static Button tab(Activity activity, String label, boolean selected) {
-        Button button = new Button(activity);
-        button.setAllCaps(false);
-        button.setText(label);
-        button.setTextSize(14);
-        button.setSelected(selected);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setTextColor(activity.getColor(selected ? R.color.action : R.color.muted));
-        button.setMinHeight(dp(activity, 48));
-        button.setMinimumHeight(dp(activity, 48));
-        button.setPadding(dp(activity, 4), dp(activity, 8), dp(activity, 4), dp(activity, 8));
-        button.setStateListAnimator(null);
-        button.setElevation(0f);
-        button.setTranslationZ(0f);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(selected ? activity.getColor(R.color.lavender) : Color.TRANSPARENT);
-        background.setCornerRadius(dp(activity, 13));
-        button.setBackground(new RippleDrawable(
-            ColorStateList.valueOf(activity.getColor(R.color.line)), background, null));
-        return button;
+    final Tab selected;
+    private final Paint indicator = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float density;
+    private float position;
+    private ValueAnimator animator;
+
+    AppNavigation(NavigationActivity activity, Tab selected) {
+        super(activity);
+        this.selected = selected;
+        position = selected.ordinal();
+        density = getResources().getDisplayMetrics().density;
+        setOrientation(HORIZONTAL);
+        setGravity(Gravity.CENTER_VERTICAL);
+        setBackgroundColor(activity.getColor(R.color.canvas));
+        indicator.setColor(activity.getColor(R.color.accent));
+        for (Tab tab : Tab.values()) {
+            ImageButton button = new ImageButton(activity);
+            button.setImageResource(tab.icon);
+            button.setContentDescription(tab.label);
+            button.setTooltipText(tab.label);
+            button.setSelected(tab == selected);
+            button.setColorFilter(activity.getColor(tab == selected ? R.color.accent : R.color.muted));
+            button.setBackgroundResource(android.R.drawable.list_selector_background);
+            button.setOnClickListener(v -> {
+                if (tab == selected) return;
+                switch (tab) {
+                    case SHELF -> NavigationActivity.open(activity, new Intent(activity, ShelfActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    case SEARCH -> MainActivity.openSearch(activity, null, null);
+                    case RECOMMENDATIONS -> NavigationActivity.open(activity,
+                            new Intent(activity, RecommendationActivity.class)
+                                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+                }
+            });
+            addView(button, new LayoutParams(0, Math.round(56 * density), 1f));
+        }
     }
 
-    private static int dp(Activity activity, int value) {
-        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    void moveIndicator(Tab from) {
+        if (animator != null) animator.cancel();
+        position = from.ordinal();
+        animator = ValueAnimator.ofFloat(position, selected.ordinal());
+        animator.setDuration(220);
+        animator.addUpdateListener(animation -> {
+            position = (float) animation.getAnimatedValue();
+            invalidate();
+        });
+        animator.start();
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        float center = (position + 0.5f) * getWidth() / getChildCount();
+        float radius = 1.5f * density;
+        canvas.drawRoundRect(center - 14 * density, 0, center + 14 * density, 2 * radius,
+                radius, radius, indicator);
     }
 }

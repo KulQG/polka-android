@@ -1,6 +1,5 @@
 package ru.polkann.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -35,8 +34,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-public final class RecommendationActivity extends Activity {
-    private static final String CONSENT = "deepseek_consent";
+public final class RecommendationActivity extends NavigationActivity {
+    private static final String CONSENT = "deepseek_consent_v2";
     private static final int MATCH = -1;
     private static final int WRAP = -2;
     private static final Typeface SERIF = Typeface.create("serif", Typeface.NORMAL);
@@ -46,6 +45,7 @@ public final class RecommendationActivity extends Activity {
     private ScrollView scroll;
     private EditText wish;
     private Button submit;
+    private Button more;
     private Button cancel;
     private Button key;
     private ProgressBar progress;
@@ -69,9 +69,9 @@ public final class RecommendationActivity extends Activity {
         if (AppTheme.recreateIfChanged(this)) return;
         boolean firstRender = shown == null;
         if (firstRender) wish.setText(session.wish);
+        shown = null;
         session.onChanged = this::render;
         render();
-        if (!firstRender) refreshWishButtons();
         if (firstRender && session.scrollY > 0) {
             scroll.post(() -> scroll.scrollTo(0, session.scrollY));
         }
@@ -134,7 +134,7 @@ public final class RecommendationActivity extends Activity {
         add(body, wish, 6);
 
         submit = button("Подобрать книги", true);
-        submit.setOnClickListener(v -> requestRecommendation());
+        submit.setOnClickListener(v -> requestRecommendation(false));
         add(body, submit, 11);
 
         LinearLayout feedback = new LinearLayout(this);
@@ -153,21 +153,22 @@ public final class RecommendationActivity extends Activity {
         LinearLayout.LayoutParams cancelPosition = new LinearLayout.LayoutParams(WRAP, WRAP);
         cancelPosition.setMarginStart(dp(6));
         feedback.addView(cancel, cancelPosition);
-        add(body, feedback, 5);
 
         results = column();
         add(body, results, 12);
-        page.addView(AppNavigation.create(this, AppNavigation.Tab.RECOMMENDATIONS),
-                new LinearLayout.LayoutParams(MATCH, WRAP));
-        setContentView(page);
+        more = button("Ещё книги", true);
+        more.setOnClickListener(v -> requestRecommendation(true));
+        add(body, more, 11);
+        add(body, feedback, 5);
+        setPage(page, AppNavigation.Tab.RECOMMENDATIONS);
         page.requestFocus();
     }
 
-    private void requestRecommendation() {
-        String requestedWish = wish.getText().toString().trim();
-        session.wish = requestedWish;
+    private void requestRecommendation(boolean append) {
+        String requestedWish = append ? session.collectionWish : wish.getText().toString().trim();
+        List<RecommendationEngine.Pick> previous = append ? session.picks : Collections.emptyList();
         List<ReadingBook> books = BookStore.list(this);
-        if (books.isEmpty() && requestedWish.isEmpty()) {
+        if (!append && books.isEmpty() && requestedWish.isEmpty()) {
             wish.requestFocus();
             wish.setError("Пока полка пуста, укажи, что хочется почитать.");
             return;
@@ -177,29 +178,32 @@ public final class RecommendationActivity extends Activity {
                 .hideSoftInputFromWindow(wish.getWindowToken(), 0);
         wish.clearFocus();
         if (getPreferences(MODE_PRIVATE).getBoolean(CONSENT, false)) {
-            startWithStoredKey(books, requestedWish);
+            startWithStoredKey(books, requestedWish, previous);
             return;
         }
         new AlertDialog.Builder(this).setTitle("Отправить данные в DeepSeek?")
                 .setMessage("Для подбора приложение отправит в DeepSeek названия, авторов,"
                         + " оценки и до 700 символов каждого отзыва (до 60 книг с твоей полки),"
-                        + " а также твоё пожелание. DeepSeek тарифицирует запросы по API и может"
+                        + " а также твоё пожелание. По кнопке «Ещё книги» приложение отправит"
+                        + " исходное пожелание, названия и авторов всех книг из текущей подборки"
+                        + " вместе с данными полки. DeepSeek тарифицирует запросы по API и может"
                         + " списать средства с твоего баланса."
                         + "\n\nСогласие запрашивается один раз. Подборка запускается только по твоей команде.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Продолжить", (dialog, choice) -> {
                     getPreferences(MODE_PRIVATE).edit().putBoolean(CONSENT, true).apply();
-                    startWithStoredKey(books, requestedWish);
+                    startWithStoredKey(books, requestedWish, previous);
                 }).show();
     }
 
-    private void startWithStoredKey(List<ReadingBook> books, String requestedWish) {
+    private void startWithStoredKey(List<ReadingBook> books, String requestedWish,
+                                    List<RecommendationEngine.Pick> previous) {
         String credential = DeepSeekKey.load(this);
         if (credential.isEmpty()) {
-            showKeyDialog(entered -> session.start(entered, books, requestedWish));
+            showKeyDialog(entered -> session.start(entered, books, requestedWish, previous));
             return;
         }
-        session.start(credential, books, requestedWish);
+        session.start(credential, books, requestedWish, previous);
     }
 
     private void showKeyDialog(java.util.function.Consumer<String> afterSave) {
@@ -268,22 +272,46 @@ public final class RecommendationActivity extends Activity {
         boolean busy = session.work != null;
         key.setEnabled(!busy);
         submit.setEnabled(!busy);
+        submit.setText(session.picks.isEmpty() ? "Подобрать книги" : "Начать новую подборку");
+        more.setVisibility(session.picks.isEmpty() ? View.GONE : View.VISIBLE);
+        more.setEnabled(!busy);
+        more.setAlpha(busy ? .60f : 1f);
         submit.setAlpha(busy ? .60f : 1f);
         progress.setVisibility(busy ? View.VISIBLE : View.GONE);
         cancel.setVisibility(busy ? View.VISIBLE : View.GONE);
         status.setTextColor(getColor(session.failed ? R.color.error : R.color.muted));
         status.setText(session.message);
         status.setVisibility(session.message.isEmpty() ? View.GONE : View.VISIBLE);
+        if (busy || session.failed || session.cancelled) {
+            scroll.post(() -> scroll.smoothScrollTo(0, status.getTop() + ((View) status.getParent()).getTop()));
+        }
         if (shown == session.picks) return;
-        boolean newResult = shown != null && !session.picks.isEmpty();
+        List<RecommendationEngine.Pick> previous = shown;
         shown = session.picks;
         results.removeAllViews();
         wishButtons.clear();
         if (shown.isEmpty()) return;
         add(results, heading("Твоя подборка", 25), 0);
-        for (RecommendationEngine.Pick pick : shown) add(results, card(pick), 11);
+        if (!session.collectionWish.isEmpty()) {
+            add(results, label(session.collectionWish, 15, R.color.muted), 3);
+        }
+        List<RecommendationEngine.Pick> visible = RecommendationEngine.unread(shown, BookStore.list(this));
+        if (visible.isEmpty()) {
+            add(results, label("Все книги из подборки уже на полке.", 15, R.color.muted), 8);
+        }
+        View firstNew = null;
+        for (RecommendationEngine.Pick pick : visible) {
+            View card = card(pick);
+            add(results, card, 11);
+            if (firstNew == null && previous != null && !previous.contains(pick)) firstNew = card;
+        }
         refreshWishButtons();
-        if (newResult) scroll.post(() -> scroll.smoothScrollTo(0, results.getTop()));
+        if (previous != null) {
+            View first = firstNew;
+            boolean appended = !previous.isEmpty() && shown.containsAll(previous);
+            scroll.post(() -> scroll.smoothScrollTo(0,
+                    results.getTop() + (appended && first != null ? first.getTop() : 0)));
+        }
     }
 
     private View card(RecommendationEngine.Pick pick) {
@@ -309,16 +337,9 @@ public final class RecommendationActivity extends Activity {
         add(card, identity, 0);
         add(card, label(pick.reason(), 15, R.color.ink), 10);
 
-        TextView stock = label(availability(pick.available()), 13,
-                pick.available() > 0 ? R.color.green : R.color.muted);
-        stock.setBackground(shape(pick.available() > 0 ? R.color.green_bg : R.color.neutral_badge, 8, false));
-        stock.setPadding(dp(8), dp(5), dp(8), dp(5));
-        LinearLayout.LayoutParams stockPosition = new LinearLayout.LayoutParams(WRAP, WRAP);
-        stockPosition.topMargin = dp(12);
-        card.addView(stock, stockPosition);
         Button find = button("Найти в библиотеках", false);
         find.setOnClickListener(v -> MainActivity.openSearch(this, pick.title(), pick.author()));
-        add(card, find, 6);
+        add(card, find, 12);
         Button wishAction = button("", false);
         wishButtons.put(wishAction, pick);
         add(card, wishAction, 6);
@@ -328,13 +349,6 @@ public final class RecommendationActivity extends Activity {
     private void refreshWishButtons() {
         wishButtons.forEach((button, pick) ->
                 WishActions.bind(this, button, pick.title(), pick.author(), this::refreshWishButtons));
-    }
-
-    private static String availability(int count) {
-        if (count < 0) return "Наличие не подтверждено";
-        if (count == 0) return "Свободных экземпляров не нашли";
-        String library = count % 10 == 1 && count % 100 != 11 ? "библиотеке" : "библиотеках";
-        return "Есть в " + count + " " + library;
     }
 
     private TextView heading(String value, int size) {
@@ -406,29 +420,30 @@ public final class RecommendationActivity extends Activity {
         private Future<?> work;
         private List<RecommendationEngine.Pick> picks = Collections.emptyList();
         private String wish = "";
+        private String collectionWish = "";
         private String message = "";
         private boolean failed;
+        private boolean cancelled;
         private int scrollY;
         private Runnable onChanged;
 
-        private void start(String credential, List<ReadingBook> books, String requestedWish) {
+        private void start(String credential, List<ReadingBook> books, String requestedWish,
+                           List<RecommendationEngine.Pick> previous) {
             if (work != null) return;
             int request = ++generation;
+            cancelled = false;
             failed = false;
             message = "Подбираем книги…";
             work = executor.submit(() -> {
                 try {
                     List<RecommendationEngine.Pick> loaded = RecommendationEngine.recommend(
-                            credential, books, requestedWish, stage -> ui.post(() -> {
-                                if (request != generation || work == null) return;
-                                message = stage;
-                                changed();
-                            }));
-                    ui.post(() -> complete(request, loaded, null));
+                            credential, books, requestedWish, previous);
+                    ui.post(() -> complete(request, loaded, null, requestedWish, previous));
                 } catch (RecommendationEngine.DeepSeekFailure failure) {
-                    ui.post(() -> complete(request, null, failure.getMessage()));
+                    ui.post(() -> complete(request, null, failure.getMessage(), requestedWish, previous));
                 } catch (IOException | RuntimeException failure) {
-                    ui.post(() -> complete(request, null, "Не удалось подобрать книги. Попробуй ещё раз."));
+                    ui.post(() -> complete(request, null, "Не удалось подобрать книги. Попробуй ещё раз.",
+                            requestedWish, previous));
                 }
             });
             changed();
@@ -440,17 +455,24 @@ public final class RecommendationActivity extends Activity {
             work.cancel(true);
             work = null;
             failed = false;
+            cancelled = true;
             message = "Подборка отменена.";
             changed();
         }
 
-        private void complete(int request, List<RecommendationEngine.Pick> loaded, String error) {
+        private void complete(int request, List<RecommendationEngine.Pick> loaded, String error,
+                              String requestedWish, List<RecommendationEngine.Pick> previous) {
             if (request != generation || work == null) return;
             work = null;
-            failed = loaded == null;
-            message = "Подборка готова.";
-            if (failed) message = error == null ? "Не удалось подобрать книги. Попробуй ещё раз." : error;
-            if (!failed) picks = new ArrayList<>(loaded);
+            failed = loaded == null || loaded.isEmpty();
+            if (failed) {
+                message = error == null ? "Не нашли новых книг. Попробуй ещё раз." : error;
+            } else {
+                picks = new ArrayList<>(previous);
+                picks.addAll(loaded);
+                collectionWish = requestedWish;
+                message = loaded.size() == 3 ? "Подборка готова." : "Нашли меньше трёх новых книг.";
+            }
             changed();
         }
 

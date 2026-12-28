@@ -6,7 +6,6 @@ import android.app.DatePickerDialog;
 import android.content.res.ColorStateList;
 import android.database.sqlite.SQLiteException;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;
@@ -190,8 +189,6 @@ public final class BookEditor {
         EditText input = new EditText(activity);
         input.setId(View.generateViewId());
         label.setLabelFor(input.getId());
-        input.setTextColor(color(R.color.ink));
-        input.setHintTextColor(color(R.color.hint));
         input.setTextSize(16);
         input.setHint(hint);
         input.setSingleLine(!multiline);
@@ -199,17 +196,11 @@ public final class BookEditor {
                 | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS : 0));
         input.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setGravity(multiline ? Gravity.TOP | Gravity.START : Gravity.CENTER_VERTICAL | Gravity.START);
-        input.setMinHeight(dp(48));
         if (multiline) {
             input.setMinLines(3);
             input.setMaxLines(8);
         }
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(color(R.color.input));
-        background.setCornerRadius(dp(12));
-        background.setStroke(dp(1), color(R.color.line));
-        input.setBackground(background);
-        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        AppTheme.styleField(input);
         input.setText(initial);
         form.addView(input, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

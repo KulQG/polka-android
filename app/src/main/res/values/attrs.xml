@@ -1,0 +1,5 @@
+<resources>
+    <attr name="polkaAccent" format="color" />
+    <attr name="polkaAction" format="color" />
+    <attr name="polkaTint" format="color" />
+</resources>

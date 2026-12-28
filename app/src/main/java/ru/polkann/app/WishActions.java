@@ -113,6 +113,12 @@ final class WishActions {
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setHint(hint);
+        AppTheme.styleField(input);
+        float density = activity.getResources().getDisplayMetrics().density;
+        LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        position.bottomMargin = Math.round(8 * density);
+        input.setLayoutParams(position);
         input.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | imeAction);
         return input;
     }

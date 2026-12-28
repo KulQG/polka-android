@@ -1,6 +1,5 @@
 package ru.polkann.app;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
@@ -42,7 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-public final class ShelfActivity extends Activity {
+public final class ShelfActivity extends NavigationActivity {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final Typeface SERIF = Typeface.create("serif", Typeface.NORMAL);
@@ -209,8 +208,7 @@ public final class ShelfActivity extends Activity {
         findPosition.setMarginStart(dp(7));
         footer.addView(findBook, findPosition);
         page.addView(footer, new LinearLayout.LayoutParams(MATCH, WRAP));
-        page.addView(AppNavigation.create(this, AppNavigation.Tab.SHELF), new LinearLayout.LayoutParams(MATCH, WRAP));
-        setContentView(page);
+        setPage(page, AppNavigation.Tab.SHELF);
     }
 
     private TextView shelfTab(LinearLayout tabs, boolean showWishes, float weight) {
@@ -472,7 +470,7 @@ public final class ShelfActivity extends Activity {
     }
 
     private RippleDrawable ripple(int surface, int rounding) {
-        return new RippleDrawable(ColorStateList.valueOf(0x24a88bff),
+        return new RippleDrawable(ColorStateList.valueOf(AppTheme.ripple(this)),
                 shape(surface, rounding), shape(Color.WHITE, rounding));
     }
 

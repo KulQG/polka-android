@@ -1,12 +1,51 @@
 <resources>
     <style name="PolkaTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowBackground">@color/canvas</item>
         <item name="android:colorBackground">@color/canvas</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">@color/canvas</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:navigationBarColor">@color/canvas</item>
+        <item name="android:alertDialogTheme">@style/PolkaDialog</item>
+        <item name="android:datePickerDialogTheme">@style/PolkaDialog</item>
+        <item name="android:colorAccent">?attr/polkaAccent</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:textColorHint">@color/hint</item>
+    </style>
+
+    <style name="PolkaDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_surface</item>
+        <item name="android:colorBackground">@color/paper</item>
+        <item name="android:colorAccent">?attr/polkaAccent</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:textColorHint">@color/hint</item>
+        <item name="android:buttonBarButtonStyle">@style/PolkaDialogButton</item>
+    </style>
+
+    <style name="PaletteViolet">
+        <item name="polkaAccent">@color/violet</item>
+        <item name="polkaAction">#C6B7FF</item>
+        <item name="polkaTint">#342B4D</item>
+    </style>
+
+    <style name="PaletteOcean">
+        <item name="polkaAccent">@color/ocean</item>
+        <item name="polkaAction">#A8D7FF</item>
+        <item name="polkaTint">#1C3954</item>
+    </style>
+
+    <style name="PalettePine">
+        <item name="polkaAccent">@color/pine</item>
+        <item name="polkaAction">#A4E8D3</item>
+        <item name="polkaTint">#1F4038</item>
+    </style>
+
+    <style name="PaletteClay">
+        <item name="polkaAccent">@color/clay</item>
+        <item name="polkaAction">#FFC4B1</item>
+        <item name="polkaTint">#482F28</item>
     </style>
 </resources>

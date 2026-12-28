@@ -11,21 +11,18 @@ import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicIntegerArray;
-import java.util.function.Consumer;
 
 import javax.net.ssl.HttpsURLConnection;
 
 final class RecommendationEngine {
-    record Pick(String title, String author, String reason, String category, int available) {}
+    record Pick(String title, String author, String reason, String category, Set<String> titleKeys) {}
 
     private enum Category {
         TASTE("taste", "В твоём вкусе"),
@@ -41,19 +38,16 @@ final class RecommendationEngine {
         }
     }
 
-    private record Candidate(String title, String author, String reason, Category category) {}
-
     private static final String ENDPOINT = "https://api.deepseek.com/chat/completions";
-    private static final int CANDIDATES_PER_CATEGORY = 3;
     private static final int MAX_SHELF_BOOKS = 60;
     private static final int MAX_RESPONSE_BYTES = 96_000;
-    private static final int MAX_EDITIONS_PER_BOOK = 2;
-    private static final int CATALOG_TIMEOUT_SECONDS = 12;
     private static final String SYSTEM_PROMPT = """
         Ты личный библиотекарь приложения «Полка». Предложи девять разных реально существующих произведений,
         доступных на русском языке. Используй общепринятые русские названия и полные имена авторов в форме
         «Имя Фамилия», если автор не известен под однословным именем. Старайся, чтобы у всех кандидатов были
-        разные авторы. Не повторяй прочитанное и не рекомендуй разные издания одного произведения.
+        разные авторы. Исключи все произведения из shelf и previous, даже если отличаются перевод,
+        написание названия, издание, псевдоним или форма имени автора. Для каждой книги укажи в aliases
+        оригинальное название и известные варианты русского перевода. Не придумывай варианты.
 
         Предложи три книги в каждой категории и внутри каждой поставь самые подходящие первыми.
         taste — «В твоём вкусе», книги, близкие к тому, что понравилось читателю.
@@ -78,7 +72,7 @@ final class RecommendationEngine {
         факты, отзывы и вкусы, избегай спойлеров. Не утверждай, что книга сейчас есть в библиотеке.
 
         Верни только JSON вида
-        {"recommendations":[{"category":"taste","title":"Название","author":"Имя Фамилия","reason":"Обоснование"}]}
+        {"recommendations":[{"category":"taste","title":"Название","author":"Имя Фамилия","reason":"Обоснование","aliases":["Оригинальное название","Другой перевод"]}]}
         Ровно девять элементов, по три с category taste, new и surprise.
         """;
 
@@ -90,16 +84,16 @@ final class RecommendationEngine {
 
     private RecommendationEngine() {}
 
-    static List<Pick> recommend(String key, List<ReadingBook> books, String wish, Consumer<String> progress)
+    static List<Pick> recommend(String key, List<ReadingBook> books, String wish, List<Pick> previous)
         throws IOException {
         checkInterrupted();
         if (key.isEmpty() || key.length() > 1024 || !key.chars().allMatch(ch -> ch >= 33 && ch <= 126)) {
             throw new DeepSeekFailure("Проверь ключ DeepSeek.");
         }
-        progress.accept("Подбираем книги…");
-        List<Candidate> candidates;
         try {
-            candidates = parseCandidates(request(key, payload(books, wish)), books);
+            String response = request(key, payload(books, wish, previous));
+            checkInterrupted();
+            return parseCandidates(response, books, previous);
         } catch (JSONException error) {
             throw new DeepSeekFailure("Не удалось разобрать рекомендации DeepSeek. Попробуй ещё раз.");
         } catch (DeepSeekFailure error) {
@@ -108,13 +102,9 @@ final class RecommendationEngine {
             checkInterrupted();
             throw new DeepSeekFailure("Не удалось связаться с DeepSeek. Проверь подключение к интернету.");
         }
-        checkInterrupted();
-        progress.accept("Проверяем наличие в библиотеках…");
-        AtomicIntegerArray availability = checkCatalog(candidates);
-        return choose(candidates, availability);
     }
 
-    private static JSONObject payload(List<ReadingBook> books, String wish) throws JSONException {
+    static JSONObject payload(List<ReadingBook> books, String wish, List<Pick> previous) throws JSONException {
         JSONArray shelf = new JSONArray();
         for (boolean withReview : new boolean[]{true, false}) {
             for (int i = books.size() - 1; i >= 0 && shelf.length() < MAX_SHELF_BOOKS; i--) {
@@ -128,7 +118,12 @@ final class RecommendationEngine {
                 shelf.put(item);
             }
         }
+        JSONArray suggested = new JSONArray();
+        for (Pick pick : previous) {
+            suggested.put(new JSONObject().put("title", pick.title()).put("author", pick.author()));
+        }
         JSONObject userData = new JSONObject()
+            .put("previous", suggested)
             .put("wish", limit(wish, 750))
             .put("shelf", shelf)
             .put("shelf_size", books.size());
@@ -136,7 +131,7 @@ final class RecommendationEngine {
             .put("model", "deepseek-flash")
             .put("thinking", new JSONObject().put("type", "disabled"))
             .put("response_format", new JSONObject().put("type", "json_object"))
-            .put("max_tokens", 2600)
+            .put("max_tokens", 3500)
             .put("messages", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
                 .put(new JSONObject().put("role", "user").put("content", userData.toString())));
@@ -196,10 +191,13 @@ final class RecommendationEngine {
         return new String(response.toByteArray(), StandardCharsets.UTF_8);
     }
 
-    private static List<Candidate> parseCandidates(String response, List<ReadingBook> books)
+    static List<Pick> parseCandidates(String response, List<ReadingBook> books, List<Pick> previous)
         throws JSONException {
         JSONArray entries = new JSONObject(response).getJSONArray("recommendations");
-        List<Candidate> candidates = new ArrayList<>();
+        Set<String> excluded = readTitles(books);
+        for (Pick pick : previous) excluded.addAll(pick.titleKeys());
+
+        List<Pick> candidates = new ArrayList<>();
         for (int i = 0; i < entries.length(); i++) {
             JSONObject item = entries.optJSONObject(i);
             if (item == null) continue;
@@ -208,22 +206,86 @@ final class RecommendationEngine {
                 if (option.id.equals(item.optString("category"))) category = option;
             }
             if (category == null) continue;
-            Candidate candidate = new Candidate(field(item, "title", 180), field(item, "author", 140),
-                field(item, "reason", 620), category);
-            if (Catalog.normalize(candidate.title()).isEmpty() || Catalog.normalize(candidate.author()).isEmpty() ||
-                candidate.reason().isEmpty()) continue;
-            long sameCategory = candidates.stream().filter(other -> other.category() == candidate.category()).count();
-            if (sameCategory >= CANDIDATES_PER_CATEGORY) continue;
-            boolean read = books.stream().anyMatch(book -> sameWork(candidate, book.title, book.author));
-            boolean duplicate = candidates.stream().anyMatch(other -> sameWork(candidate, other.title(), other.author()));
-            if (!read && !duplicate) candidates.add(candidate);
+            String title = field(item, "title", 180);
+            String author = field(item, "author", 140);
+            String reason = field(item, "reason", 620);
+            if (Catalog.normalize(title).isEmpty() || Catalog.normalize(author).isEmpty() || reason.isEmpty()) continue;
+
+            Set<String> keys = new HashSet<>();
+            addTitle(keys, title);
+            JSONArray aliases = item.optJSONArray("aliases");
+            if (aliases != null) {
+                for (int j = 0; j < aliases.length(); j++) {
+                    Object alias = aliases.opt(j);
+                    if (alias instanceof String text && text.length() <= 180) addTitle(keys, text);
+                }
+            }
+            if (!Collections.disjoint(excluded, keys)) continue;
+            excluded.addAll(keys);
+            candidates.add(new Pick(title, author, reason, category.label, keys));
         }
+
+        List<Pick> picks = new ArrayList<>();
         for (Category category : Category.values()) {
-            if (candidates.stream().noneMatch(candidate -> candidate.category() == category)) {
-                throw new JSONException("Missing recommendation category");
+            for (Pick candidate : candidates) {
+                if (category.label.equals(candidate.category())) {
+                    picks.add(candidate);
+                    break;
+                }
             }
         }
-        return candidates;
+        // A category can run out of eligible books after local filtering.
+        for (Pick candidate : candidates) {
+            if (picks.size() == Category.values().length) break;
+            if (!picks.contains(candidate)) picks.add(candidate);
+        }
+        return picks;
+    }
+
+    static List<Pick> unread(List<Pick> picks, List<ReadingBook> books) {
+        Set<String> read = readTitles(books);
+        List<Pick> visible = new ArrayList<>();
+        for (Pick pick : picks) {
+            if (Collections.disjoint(read, pick.titleKeys())) visible.add(pick);
+        }
+        return visible;
+    }
+
+    private static Set<String> readTitles(List<ReadingBook> books) {
+        Set<String> read = new HashSet<>();
+        for (ReadingBook book : books) addTitle(read, book.title);
+        return read;
+    }
+
+    // A title match alone excludes the work, including missing authors, initials and pseudonyms.
+    private static void addTitle(Set<String> keys, String title) {
+        String text = Normalizer.normalize(title, Normalizer.Form.NFKC);
+        String full = titleKey(text);
+        if (full.isEmpty()) return;
+        keys.add(full);
+        String main = titleKey(text.replaceFirst(
+            "(?iu)\\s*(?:[:(\\[]|\\s[—–-]\\s|[.,]\\s*(?:книга|том|часть|роман|повесть)\\b).*", ""));
+        if (!main.isEmpty()) keys.add(main);
+    }
+
+    private static String titleKey(String title) {
+        String compact = Catalog.normalize(title).replace(" ", "");
+        return switch (compact) {
+            case "надпропастьюворжи", "ловецвхлебномполе", "ловецворжи", "thecatcherintherye" -> "надпропастьюворжи";
+            case "убитьпересмешника", "убитьптицупересмешника", "tokillamockingbird" -> "убитьпересмешника";
+            case "чужаквчужойстране", "чужаквчужомкраю", "чужойвчужойстране", "strangerinastrangeland" -> "чужаквчужойстране";
+            case "бегущийзалезвием", "мечтаютлиандроидыобэлектроовцах", "снятсялиандроидамэлектроовцы",
+                    "doandroidsdreamofelectricsheep" -> "мечтаютлиандроидыобэлектроовцах";
+            case "хоббит", "хоббитилитудаиобратно", "thehobbit", "thehobbitorthereandbackagain" -> "хоббит";
+            case "алисавстранечудес", "приключенияалисывстранечудес", "alicesadventuresinwonderland" -> "алисавстранечудес";
+            case "властелинколец", "повелительколец", "thelordoftherings" -> "властелинколец";
+            case "цветыдляэлджернона", "цветыдляалджернона", "flowersforalgernon" -> "цветыдляэлджернона";
+            case "451градуспофаренгейту", "451пофаренгейту", "fahrenheit451" -> "451градуспофаренгейту";
+            case "марсианскиехроники", "марсианскиелетописи", "themartianchronicles" -> "марсианскиехроники";
+            case "великийгэтсби", "великийгетсби", "thegreatgatsby" -> "великийгэтсби";
+            case "1984", "тысячадевятьсотвосемьдесятчетыре", "nineteeneightyfour" -> "1984";
+            default -> compact;
+        };
     }
 
     private static String field(JSONObject item, String name, int maximum) {
@@ -231,135 +293,6 @@ final class RecommendationEngine {
         if (!(value instanceof String text)) return "";
         text = text.trim();
         return text.length() <= maximum ? text : "";
-    }
-
-    private static boolean sameWork(Candidate candidate, String title, String author) {
-        if (!Catalog.normalize(candidate.title()).equals(Catalog.normalize(title))) return false;
-        return author.trim().isEmpty() || sameAuthor(candidate.author(), author);
-    }
-
-    private static boolean sameAuthor(String first, String second) {
-        return !second.trim().isEmpty() && (Catalog.normalize(first).equals(Catalog.normalize(second)) ||
-            Catalog.matchesAuthor(first, second) || Catalog.matchesAuthor(second, first) ||
-            matchesInitials(first, second) || matchesInitials(second, first));
-    }
-
-    private static boolean matchesInitials(String fullName, String abbreviatedName) {
-        String[] full = Catalog.normalize(fullName).split(" ");
-        String[] abbreviated = Catalog.normalize(abbreviatedName).split(" ");
-        if (full.length < 2 || abbreviated.length < 2 || abbreviated.length > 3) return false;
-
-        // The catalogue puts the surname first, with one or two initials.
-        String surname = abbreviated[0];
-        List<String> givenNames = new ArrayList<>();
-        boolean hasSurname = false;
-        for (String part : full) {
-            if (part.equals(surname)) hasSurname = true;
-            else givenNames.add(part);
-        }
-        if (!hasSurname || givenNames.isEmpty()) return false;
-        for (int i = 1; i < abbreviated.length; i++) {
-            if (abbreviated[i].length() != 1) return false;
-            if (i <= givenNames.size() && !givenNames.get(i - 1).startsWith(abbreviated[i])) return false;
-        }
-        return true;
-    }
-
-    private static AtomicIntegerArray checkCatalog(List<Candidate> candidates) throws InterruptedIOException {
-        AtomicIntegerArray availability = new AtomicIntegerArray(candidates.size());
-        Catalog catalog = new Catalog();
-        List<Callable<Void>> tasks = new ArrayList<>();
-        for (int i = 0; i < candidates.size(); i++) availability.set(i, -1);
-        // Give every category a worker before checking its next candidate.
-        for (int rank = 0; rank < CANDIDATES_PER_CATEGORY; rank++) {
-            for (Category category : Category.values()) {
-                int seen = 0;
-                for (int i = 0; i < candidates.size(); i++) {
-                    Candidate candidate = candidates.get(i);
-                    if (candidate.category() != category || seen++ != rank) continue;
-                    int index = i;
-                    tasks.add(() -> {
-                        checkAvailability(catalog, candidate, availability, index);
-                        return null;
-                    });
-                    break;
-                }
-            }
-        }
-        ExecutorService workers = Executors.newFixedThreadPool(3);
-        try {
-            workers.invokeAll(tasks, CATALOG_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException cancelled) {
-            Thread.currentThread().interrupt();
-            throw new InterruptedIOException("Подборка отменена.");
-        } finally {
-            workers.shutdownNow();
-        }
-        return availability;
-    }
-
-    private static void checkAvailability(Catalog catalog, Candidate candidate, AtomicIntegerArray availability, int index) {
-        Set<String> branches = new HashSet<>();
-        try {
-            Catalog.Page page = catalog.search(new Catalog.Query(candidate.title(), "", null), 1);
-            String title = Catalog.normalize(candidate.title());
-            int checkedEditions = 0;
-            boolean complete = page.next == 0;
-            for (Catalog.Edition edition : page.editions) {
-                checkInterrupted();
-                if (!title.equals(Catalog.normalize(edition.work)) &&
-                    !title.equals(Catalog.normalize(edition.title))) continue;
-                if (edition.author.trim().isEmpty()) complete = false;
-                if (!sameAuthor(candidate.author(), edition.author)) continue;
-                if (checkedEditions++ >= MAX_EDITIONS_PER_BOOK) {
-                    complete = false;
-                    break;
-                }
-                try {
-                    List<Catalog.Holding> holdings = catalog.holdings(edition, page);
-                    if (holdings.isEmpty()) complete = false;
-                    for (Catalog.Holding holding : holdings) {
-                        if (holding.available == null) complete = false;
-                        else if (holding.available > 0) branches.add(holding.library.key);
-                    }
-                } catch (IOException error) {
-                    complete = false;
-                    checkInterrupted();
-                }
-                if (!branches.isEmpty()) availability.set(index, branches.size());
-            }
-            if (complete && checkedEditions > 0 && branches.isEmpty()) availability.set(index, 0);
-        } catch (IOException | JSONException | RuntimeException error) {
-            // An unconfirmed catalogue result leaves the recommendation usable.
-        }
-    }
-
-    private static List<Pick> choose(List<Candidate> candidates, AtomicIntegerArray availability) {
-        List<Pick> picks = new ArrayList<>();
-        for (Category category : Category.values()) {
-            Candidate best = null;
-            int bestAvailable = -1;
-            boolean bestRepeated = false;
-            for (int i = 0; i < candidates.size(); i++) {
-                Candidate candidate = candidates.get(i);
-                if (candidate.category() != category) continue;
-                int available = availability.get(i);
-                boolean repeated = picks.stream().anyMatch(pick -> sameAuthor(candidate.author(), pick.author()));
-                if (best == null || availabilityRank(available) > availabilityRank(bestAvailable) ||
-                    (availabilityRank(available) == availabilityRank(bestAvailable) && bestRepeated && !repeated)) {
-                    best = candidate;
-                    bestAvailable = available;
-                    bestRepeated = repeated;
-                }
-            }
-            if (best != null) picks.add(new Pick(best.title(), best.author(), best.reason(), category.label, bestAvailable));
-        }
-        return picks;
-    }
-
-    private static int availabilityRank(int available) {
-        if (available > 0) return 2;
-        return available < 0 ? 1 : 0;
     }
 
     private static String limit(String value, int maximum) {
