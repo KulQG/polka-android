@@ -1,5 +1,11 @@
 <resources>
     <attr name="polkaAccent" format="color" />
+    <attr name="polkaAccentFill" format="color" />
     <attr name="polkaAction" format="color" />
     <attr name="polkaTint" format="color" />
+    <attr name="polkaCanvas" format="color" />
+    <attr name="polkaPaper" format="color" />
+    <attr name="polkaInput" format="color" />
+    <attr name="polkaLine" format="color" />
+    <attr name="polkaNeutralBadge" format="color" />
 </resources>

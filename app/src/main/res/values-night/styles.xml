@@ -10,6 +10,20 @@
         <item name="android:alertDialogTheme">@style/PolkaDialog</item>
         <item name="android:datePickerDialogTheme">@style/PolkaDialog</item>
         <item name="android:colorAccent">?attr/polkaAccent</item>
+        <item name="android:colorControlHighlight">@android:color/transparent</item>
+        <item name="android:selectableItemBackground">@drawable/control_focus</item>
+        <item name="android:selectableItemBackgroundBorderless">@drawable/control_focus</item>
+        <item name="android:listSelector">@drawable/control_focus</item>
+        <item name="android:listChoiceBackgroundIndicator">@drawable/control_focus</item>
+        <item name="android:buttonStyle">@style/PolkaButton</item>
+        <item name="android:borderlessButtonStyle">@style/PolkaButton</item>
+        <item name="android:imageButtonStyle">@style/PolkaImageButton</item>
+        <item name="android:radioButtonStyle">@style/PolkaRadioButton</item>
+        <item name="android:checkboxStyle">@style/PolkaCheckBox</item>
+        <item name="android:listChoiceIndicatorSingle">@drawable/control_radio</item>
+        <item name="android:listChoiceIndicatorMultiple">@drawable/control_checkbox</item>
+        <item name="android:colorControlActivated">?attr/polkaAccent</item>
+        <item name="android:colorControlNormal">@color/muted</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:textColorSecondary">@color/muted</item>
         <item name="android:textColorHint">@color/hint</item>
@@ -19,6 +33,20 @@
         <item name="android:windowBackground">@drawable/dialog_surface</item>
         <item name="android:colorBackground">@color/paper</item>
         <item name="android:colorAccent">?attr/polkaAccent</item>
+        <item name="android:colorControlHighlight">@android:color/transparent</item>
+        <item name="android:selectableItemBackground">@drawable/control_focus</item>
+        <item name="android:selectableItemBackgroundBorderless">@drawable/control_focus</item>
+        <item name="android:listSelector">@drawable/control_focus</item>
+        <item name="android:listChoiceBackgroundIndicator">@drawable/control_focus</item>
+        <item name="android:buttonStyle">@style/PolkaButton</item>
+        <item name="android:borderlessButtonStyle">@style/PolkaButton</item>
+        <item name="android:imageButtonStyle">@style/PolkaImageButton</item>
+        <item name="android:radioButtonStyle">@style/PolkaRadioButton</item>
+        <item name="android:checkboxStyle">@style/PolkaCheckBox</item>
+        <item name="android:listChoiceIndicatorSingle">@drawable/control_radio</item>
+        <item name="android:listChoiceIndicatorMultiple">@drawable/control_checkbox</item>
+        <item name="android:colorControlActivated">?attr/polkaAccent</item>
+        <item name="android:colorControlNormal">@color/muted</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:textColorSecondary">@color/muted</item>
         <item name="android:textColorHint">@color/hint</item>
@@ -27,25 +55,29 @@
 
     <style name="PaletteViolet">
         <item name="polkaAccent">@color/violet</item>
-        <item name="polkaAction">#C6B7FF</item>
+        <item name="polkaAccentFill">#705EB4</item>
+        <item name="polkaAction">#B9AAE9</item>
         <item name="polkaTint">#342B4D</item>
     </style>
 
     <style name="PaletteOcean">
         <item name="polkaAccent">@color/ocean</item>
-        <item name="polkaAction">#A8D7FF</item>
+        <item name="polkaAccentFill">#316DA2</item>
+        <item name="polkaAction">#97BFDF</item>
         <item name="polkaTint">#1C3954</item>
     </style>
 
     <style name="PalettePine">
         <item name="polkaAccent">@color/pine</item>
-        <item name="polkaAction">#A4E8D3</item>
+        <item name="polkaAccentFill">#327564</item>
+        <item name="polkaAction">#93C9B6</item>
         <item name="polkaTint">#1F4038</item>
     </style>
 
     <style name="PaletteClay">
         <item name="polkaAccent">@color/clay</item>
-        <item name="polkaAction">#FFC4B1</item>
+        <item name="polkaAccentFill">#9C5844</item>
+        <item name="polkaAction">#E6A990</item>
         <item name="polkaTint">#482F28</item>
     </style>
 </resources>

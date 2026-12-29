@@ -4,10 +4,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -48,8 +48,21 @@ final class AppTheme {
         activity.getTheme().applyStyle(PALETTES[palette(activity)].style(), true);
     }
 
-    static int ripple(Context context) {
-        return (context.getColor(R.color.accent) & 0x00ffffff) | 0x29000000;
+    static android.graphics.drawable.Drawable controlBackground(Context context,
+            android.graphics.drawable.Drawable surface) {
+        GradientDrawable outline = new GradientDrawable();
+        outline.setColor(android.graphics.Color.TRANSPARENT);
+        outline.setCornerRadius(12 * context.getResources().getDisplayMetrics().density);
+        outline.setStroke(Math.round(2 * context.getResources().getDisplayMetrics().density),
+                context.getColor(R.color.accent));
+        android.graphics.drawable.Drawable focusedSurface = surface.getConstantState() == null
+                ? surface : surface.getConstantState().newDrawable(context.getResources()).mutate();
+        android.graphics.drawable.LayerDrawable focused = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[] { focusedSurface, outline });
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_focused }, focused);
+        states.addState(new int[0], surface);
+        return states;
     }
 
     static void styleField(EditText input) {
@@ -59,7 +72,14 @@ final class AppTheme {
         surface.setCornerRadius(12 * density);
         surface.setColor(context.getColor(R.color.input));
         surface.setStroke(Math.round(density), context.getColor(R.color.line));
-        input.setBackground(surface);
+        GradientDrawable focused = new GradientDrawable();
+        focused.setCornerRadius(12 * density);
+        focused.setColor(context.getColor(R.color.input));
+        focused.setStroke(Math.round(2 * density), context.getColor(R.color.accent));
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[] { android.R.attr.state_focused }, focused);
+        states.addState(new int[0], surface);
+        input.setBackground(states);
         input.setTextColor(context.getColor(R.color.ink));
         input.setHintTextColor(context.getColor(R.color.hint));
         int horizontal = Math.round(12 * density);
@@ -101,7 +121,6 @@ final class AppTheme {
             swatch.setBounds(0, 0, padding, padding);
             radio.setCompoundDrawablePadding(Math.round(10 * activity.getResources().getDisplayMetrics().density));
             radio.setCompoundDrawablesRelative(null, null, swatch, null);
-            radio.setButtonTintList(ColorStateList.valueOf(activity.getColor(palette.swatch())));
         }
         palettes.check(palettes.getChildAt(selectedPalette).getId());
         ScrollView scroll = new ScrollView(activity);
@@ -137,6 +156,7 @@ final class AppTheme {
     private static RadioButton option(RadioGroup group, String title) {
         RadioButton radio = new RadioButton(group.getContext());
         radio.setText(title);
+        radio.setButtonTintList(group.getContext().getColorStateList(R.color.control_tint));
         radio.setTextSize(16);
         radio.setMinHeight(Math.round(group.getResources().getDisplayMetrics().density * 48));
         group.addView(radio, new RadioGroup.LayoutParams(

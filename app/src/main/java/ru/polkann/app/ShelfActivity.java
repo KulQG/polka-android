@@ -15,7 +15,6 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -300,7 +299,7 @@ public final class ShelfActivity extends NavigationActivity {
         tab.setText(text);
         tab.setSelected(selected);
         tab.setTextColor(color(selected ? R.color.action : R.color.muted));
-        tab.setBackground(ripple(selected ? color(R.color.lavender) : Color.TRANSPARENT, 12));
+        tab.setBackground(controlBackground(selected ? color(R.color.lavender) : Color.TRANSPARENT, 12));
     }
 
     private void showDetail(ReadingBook book, boolean wished) {
@@ -464,14 +463,13 @@ public final class ShelfActivity extends NavigationActivity {
         view.setGravity(Gravity.CENTER);
         view.setFocusable(true);
         view.setPadding(dp(9), 0, dp(9), 0);
-        int surface = primary ? color(R.color.accent) : color(danger ? R.color.canvas : R.color.lavender);
-        view.setBackground(ripple(surface, 25));
+        int surface = primary ? color(R.color.accent_fill) : color(danger ? R.color.canvas : R.color.lavender);
+        view.setBackground(controlBackground(surface, 25));
         return view;
     }
 
-    private RippleDrawable ripple(int surface, int rounding) {
-        return new RippleDrawable(ColorStateList.valueOf(AppTheme.ripple(this)),
-                shape(surface, rounding), shape(Color.WHITE, rounding));
+    private android.graphics.drawable.Drawable controlBackground(int surface, int rounding) {
+        return AppTheme.controlBackground(this, shape(surface, rounding));
     }
 
     private GradientDrawable shape(int hue, int rounding) {
@@ -637,7 +635,7 @@ public final class ShelfActivity extends NavigationActivity {
                 setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             } else {
                 setFocusable(true);
-                setBackground(ripple(Color.TRANSPARENT, 24));
+                setBackground(controlBackground(Color.TRANSPARENT, 24));
             }
         }
 

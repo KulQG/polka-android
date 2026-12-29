@@ -1,19 +1,19 @@
 <resources>
-    <color name="canvas">#F8F6F1</color>
-    <color name="paper">#FFFDFA</color>
-    <color name="ink">#242328</color>
-    <color name="muted">#625E68</color>
-    <color name="line">#E1DCE3</color>
+    <color name="violet_canvas">#E9E5E9</color>
+    <color name="violet_paper">#F3EFF3</color>
+    <color name="violet_input">#F0ECF0</color>
+    <color name="violet_line">#CCC4CD</color>
+    <color name="violet_neutral_badge">#E2DBE3</color>
+    <color name="ink">#282729</color>
+    <color name="muted">#58575B</color>
     <color name="violet">#583DD0</color>
     <color name="ocean">#1262A3</color>
     <color name="pine">#1F685F</color>
     <color name="clay">#A4452B</color>
     <color name="green">#245842</color>
     <color name="green_bg">#E2EFE5</color>
-    <color name="input">#FFFFFF</color>
-    <color name="hint">#79727E</color>
+    <color name="hint">#626064</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="neutral_badge">#EFEBEE</color>
     <color name="error">#9C2C3B</color>
     <color name="map_canvas">#EAECE9</color>
     <color name="map_green">#247451</color>

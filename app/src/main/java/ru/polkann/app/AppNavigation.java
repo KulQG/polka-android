@@ -45,7 +45,7 @@ final class AppNavigation extends LinearLayout {
             button.setTooltipText(tab.label);
             button.setSelected(tab == selected);
             button.setColorFilter(activity.getColor(tab == selected ? R.color.accent : R.color.muted));
-            button.setBackgroundResource(android.R.drawable.list_selector_background);
+            button.setBackgroundResource(R.drawable.control_focus);
             button.setOnClickListener(v -> {
                 if (tab == selected) return;
                 switch (tab) {

@@ -14,7 +14,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.util.Log;
 import android.os.Build;
@@ -54,7 +53,7 @@ import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 public final class MainActivity extends NavigationActivity {
-    private int CANVAS, PAPER, INK, MUTED, LINE, PURPLE, LAVENDER, GREEN, GREEN_BG;
+    private int CANVAS, PAPER, INK, MUTED, LINE, ACCENT, ACCENT_FILL, LAVENDER, GREEN, GREEN_BG;
     private int INPUT, HINT, ACTION, ON_ACCENT, NEUTRAL_BADGE, ERROR;
     private static final int NONE = 0;
     private static final String SEARCH_TITLE = "search_title";
@@ -156,7 +155,8 @@ public final class MainActivity extends NavigationActivity {
         INK = getColor(R.color.ink);
         MUTED = getColor(R.color.muted);
         LINE = getColor(R.color.line);
-        PURPLE = getColor(R.color.accent);
+        ACCENT = getColor(R.color.accent);
+        ACCENT_FILL = getColor(R.color.accent_fill);
         LAVENDER = getColor(R.color.lavender);
         GREEN = getColor(R.color.green);
         GREEN_BG = getColor(R.color.green_bg);
@@ -237,7 +237,7 @@ public final class MainActivity extends NavigationActivity {
         brand.setGravity(Gravity.CENTER_HORIZONTAL);
         brand.setAlpha(.32f);
         ImageView mark = new ImageView(this);
-        mark.setBackground(shape(PURPLE, 14, NONE));
+        mark.setBackground(shape(ACCENT_FILL, 14, NONE));
         mark.setImageResource(R.drawable.polka_mark);
         mark.setImageTintList(ColorStateList.valueOf(ON_ACCENT));
         mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -267,7 +267,7 @@ public final class MainActivity extends NavigationActivity {
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         title = new EditText(this);
         configureInput(title, "Найти книгу", 160);
-        title.setBackground(shape(INPUT, 28, LINE));
+        title.setBackground(AppTheme.controlBackground(this, shape(INPUT, 28, LINE)));
         title.setElevation(0);
         title.setStateListAnimator(null);
         title.setPadding(dp(17), 0, dp(17), 0);
@@ -287,7 +287,7 @@ public final class MainActivity extends NavigationActivity {
         LinearLayout.LayoutParams titlePosition = new LinearLayout.LayoutParams(0, dp(56), 1);
         titlePosition.setMargins(dp(6), 0, dp(6), 0);
         searchRow.addView(title, titlePosition);
-        ImageButton search = iconButton("Найти книги", ON_ACCENT, PURPLE, R.drawable.ic_search);
+        ImageButton search = iconButton("Найти книги", ON_ACCENT, ACCENT_FILL, R.drawable.ic_search);
         search.setOnClickListener(v -> submit());
         addSearchIcon(searchRow, search);
         dock.addView(searchRow, new LinearLayout.LayoutParams(-1, -2));
@@ -340,7 +340,7 @@ public final class MainActivity extends NavigationActivity {
         Button updates = button("Проверить обновления", false);
         updates.setTextSize(13);
         updates.setTextColor(MUTED);
-        updates.setBackground(ripple(Color.TRANSPARENT, 10, NONE));
+        updates.setBackground(controlBackground(Color.TRANSPARENT, 10, NONE));
         updates.setOnClickListener(v -> AppUpdater.check(this, true));
         add(filters, updates, 2);
         return dock;
@@ -356,7 +356,7 @@ public final class MainActivity extends NavigationActivity {
         button.setImageResource(icon);
         button.setImageTintList(ColorStateList.valueOf(foreground));
         button.setContentDescription(description);
-        button.setBackground(ripple(background, 28, NONE));
+        button.setBackground(controlBackground(background, 28, NONE));
         button.setElevation(0);
         button.setStateListAnimator(null);
         button.setScaleType(ImageView.ScaleType.CENTER);
@@ -431,7 +431,7 @@ public final class MainActivity extends NavigationActivity {
         availableOnly = new CheckBox(this);
         availableOnly.setText("Есть свободные");
         availableOnly.setTextColor(INK);
-        availableOnly.setButtonTintList(ColorStateList.valueOf(PURPLE));
+        availableOnly.setButtonTintList(ColorStateList.valueOf(ACCENT));
         availableOnly.setMinHeight(dp(43));
         availableOnly.setOnCheckedChangeListener((view, enabled) -> queueRender());
         section.addView(availableOnly);
@@ -440,7 +440,7 @@ public final class MainActivity extends NavigationActivity {
         add(section, searchStatus, 4);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setIndeterminate(true);
-        progress.setIndeterminateTintList(ColorStateList.valueOf(PURPLE));
+        progress.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
         section.addView(progress, new LinearLayout.LayoutParams(-1, dp(5)));
 
         scroll = new ScrollView(this);
@@ -483,9 +483,9 @@ public final class MainActivity extends NavigationActivity {
 
     private void changeMode(boolean map) {
         mapMode = map;
-        listModeButton.setBackground(ripple(map ? PAPER : LAVENDER, 10, map ? LINE : PURPLE));
+        listModeButton.setBackground(controlBackground(map ? PAPER : LAVENDER, 10, map ? LINE : ACCENT));
         listModeButton.setSelected(!map);
-        mapModeButton.setBackground(ripple(map ? LAVENDER : PAPER, 10, map ? PURPLE : LINE));
+        mapModeButton.setBackground(controlBackground(map ? LAVENDER : PAPER, 10, map ? ACCENT : LINE));
         mapModeButton.setSelected(map);
         availableOnly.setVisibility(map ? View.GONE : View.VISIBLE);
         scroll.setVisibility(map ? View.GONE : View.VISIBLE);
@@ -924,7 +924,7 @@ public final class MainActivity extends NavigationActivity {
 
     private Button wishButton() {
         Button wish = button("", false);
-        wish.setBackground(ripple(LAVENDER, 10, NONE));
+        wish.setBackground(controlBackground(LAVENDER, 10, NONE));
         return wish;
     }
 
@@ -991,7 +991,7 @@ public final class MainActivity extends NavigationActivity {
         Button button = button(label + (expanded.contains(key) ? "  ▾" : "  ›"), false);
         button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         button.setPadding(0, 0, dp(6), 0);
-        button.setBackground(ripple(Color.TRANSPARENT, 8, NONE));
+        button.setBackground(controlBackground(Color.TRANSPARENT, 8, NONE));
         button.setOnClickListener(view -> {
             if (!expanded.remove(key)) expanded.add(key);
             render();
@@ -1036,7 +1036,7 @@ public final class MainActivity extends NavigationActivity {
         view.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
         view.setMinHeight(dp(47));
         view.setPadding(dp(11), dp(7), dp(11), dp(7));
-        view.setBackground(shape(INPUT, 10, LINE));
+        view.setBackground(AppTheme.controlBackground(this, shape(INPUT, 10, LINE)));
     }
 
     private LinearLayout column() {
@@ -1072,7 +1072,7 @@ public final class MainActivity extends NavigationActivity {
         button.setPadding(dp(10), dp(5), dp(10), dp(5));
         button.setMinHeight(dp(primary ? 49 : 44));
         button.setStateListAnimator(null);
-        button.setBackground(ripple(primary ? PURPLE : PAPER, 10, primary ? NONE : LINE));
+        button.setBackground(controlBackground(primary ? ACCENT_FILL : PAPER, 10, primary ? NONE : LINE));
         return button;
     }
 
@@ -1084,9 +1084,8 @@ public final class MainActivity extends NavigationActivity {
         return drawing;
     }
 
-    private RippleDrawable ripple(int color, int radius, int stroke) {
-        return new RippleDrawable(ColorStateList.valueOf(AppTheme.ripple(this)), shape(color, radius, stroke),
-            shape(Color.WHITE, radius, NONE));
+    private android.graphics.drawable.Drawable controlBackground(int color, int radius, int stroke) {
+        return AppTheme.controlBackground(this, shape(color, radius, stroke));
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }

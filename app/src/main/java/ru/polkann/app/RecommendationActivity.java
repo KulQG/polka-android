@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -123,7 +122,7 @@ public final class RecommendationActivity extends NavigationActivity {
         wish.setTextColor(getColor(R.color.ink));
         wish.setHintTextColor(getColor(R.color.hint));
         wish.setHint("Например, короткий детектив для отпуска");
-        wish.setBackground(shape(R.color.input, 12, true));
+        wish.setBackground(AppTheme.controlBackground(this, shape(R.color.input, 12, true)));
         wish.setPadding(dp(13), dp(9), dp(13), dp(9));
         wish.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -379,8 +378,8 @@ public final class RecommendationActivity extends NavigationActivity {
         button.setStateListAnimator(null);
         button.setElevation(0f);
         button.setTranslationZ(0f);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(getColor(R.color.line)),
-                shape(primary ? R.color.accent : R.color.lavender, 12, false), null));
+        int surface = primary ? R.color.accent_fill : R.color.lavender;
+        button.setBackground(AppTheme.controlBackground(this, shape(surface, 12, false)));
         return button;
     }
 

@@ -1,8 +1,14 @@
 <resources>
     <style name="PolkaTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="polkaCanvas">@color/violet_canvas</item>
+        <item name="polkaPaper">@color/violet_paper</item>
+        <item name="polkaInput">@color/violet_input</item>
+        <item name="polkaLine">@color/violet_line</item>
+        <item name="polkaNeutralBadge">@color/violet_neutral_badge</item>
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">@color/canvas</item>
         <item name="android:colorBackground">@color/canvas</item>
+        <item name="android:colorBackgroundFloating">@color/paper</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@color/canvas</item>
         <item name="android:windowLightNavigationBar">true</item>
@@ -10,6 +16,20 @@
         <item name="android:alertDialogTheme">@style/PolkaDialog</item>
         <item name="android:datePickerDialogTheme">@style/PolkaDialog</item>
         <item name="android:colorAccent">?attr/polkaAccent</item>
+        <item name="android:colorControlHighlight">@android:color/transparent</item>
+        <item name="android:selectableItemBackground">@drawable/control_focus</item>
+        <item name="android:selectableItemBackgroundBorderless">@drawable/control_focus</item>
+        <item name="android:listSelector">@drawable/control_focus</item>
+        <item name="android:listChoiceBackgroundIndicator">@drawable/control_focus</item>
+        <item name="android:buttonStyle">@style/PolkaButton</item>
+        <item name="android:borderlessButtonStyle">@style/PolkaButton</item>
+        <item name="android:imageButtonStyle">@style/PolkaImageButton</item>
+        <item name="android:radioButtonStyle">@style/PolkaRadioButton</item>
+        <item name="android:checkboxStyle">@style/PolkaCheckBox</item>
+        <item name="android:listChoiceIndicatorSingle">@drawable/control_radio</item>
+        <item name="android:listChoiceIndicatorMultiple">@drawable/control_checkbox</item>
+        <item name="android:colorControlActivated">?attr/polkaAccent</item>
+        <item name="android:colorControlNormal">@color/muted</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:textColorSecondary">@color/muted</item>
         <item name="android:textColorHint">@color/hint</item>
@@ -18,7 +38,22 @@
     <style name="PolkaDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_surface</item>
         <item name="android:colorBackground">@color/paper</item>
+        <item name="android:colorBackgroundFloating">@color/paper</item>
         <item name="android:colorAccent">?attr/polkaAccent</item>
+        <item name="android:colorControlHighlight">@android:color/transparent</item>
+        <item name="android:selectableItemBackground">@drawable/control_focus</item>
+        <item name="android:selectableItemBackgroundBorderless">@drawable/control_focus</item>
+        <item name="android:listSelector">@drawable/control_focus</item>
+        <item name="android:listChoiceBackgroundIndicator">@drawable/control_focus</item>
+        <item name="android:buttonStyle">@style/PolkaButton</item>
+        <item name="android:borderlessButtonStyle">@style/PolkaButton</item>
+        <item name="android:imageButtonStyle">@style/PolkaImageButton</item>
+        <item name="android:radioButtonStyle">@style/PolkaRadioButton</item>
+        <item name="android:checkboxStyle">@style/PolkaCheckBox</item>
+        <item name="android:listChoiceIndicatorSingle">@drawable/control_radio</item>
+        <item name="android:listChoiceIndicatorMultiple">@drawable/control_checkbox</item>
+        <item name="android:colorControlActivated">?attr/polkaAccent</item>
+        <item name="android:colorControlNormal">@color/muted</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:textColorSecondary">@color/muted</item>
         <item name="android:textColorHint">@color/hint</item>
@@ -33,27 +68,67 @@
         <item name="android:paddingStart">16dp</item>
         <item name="android:paddingEnd">16dp</item>
         <item name="android:background">@drawable/dialog_button</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="PolkaButton" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:background">@drawable/control_focus</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PolkaImageButton" parent="android:style/Widget.Material.ImageButton">
+        <item name="android:background">@drawable/control_focus</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PolkaRadioButton" parent="android:style/Widget.Material.CompoundButton.RadioButton">
+        <item name="android:background">@drawable/control_focus</item>
+        <item name="android:button">@drawable/control_radio</item>
+        <item name="android:buttonTint">@color/control_tint</item>
+    </style>
+    <style name="PolkaCheckBox" parent="android:style/Widget.Material.CompoundButton.CheckBox">
+        <item name="android:background">@drawable/control_focus</item>
+        <item name="android:button">@drawable/control_checkbox</item>
+        <item name="android:buttonTint">@color/control_tint</item>
     </style>
 
     <style name="PaletteViolet">
+        <item name="polkaCanvas">@color/violet_canvas</item>
+        <item name="polkaPaper">@color/violet_paper</item>
+        <item name="polkaInput">@color/violet_input</item>
+        <item name="polkaLine">@color/violet_line</item>
+        <item name="polkaNeutralBadge">@color/violet_neutral_badge</item>
         <item name="polkaAccent">@color/violet</item>
         <item name="polkaAction">#43309E</item>
         <item name="polkaTint">#EEE8FF</item>
     </style>
 
     <style name="PaletteOcean">
+        <item name="polkaCanvas">#E3EAEC</item>
+        <item name="polkaPaper">#EEF2F4</item>
+        <item name="polkaInput">#EBF0F2</item>
+        <item name="polkaLine">#C1CBD0</item>
+        <item name="polkaNeutralBadge">#DAE3E7</item>
         <item name="polkaAccent">@color/ocean</item>
         <item name="polkaAction">#0E4E87</item>
         <item name="polkaTint">#E4F1FE</item>
     </style>
 
     <style name="PalettePine">
+        <item name="polkaCanvas">#E4EAE1</item>
+        <item name="polkaPaper">#EFF3EB</item>
+        <item name="polkaInput">#ECF0E7</item>
+        <item name="polkaLine">#C1CBBF</item>
+        <item name="polkaNeutralBadge">#DBE3D8</item>
         <item name="polkaAccent">@color/pine</item>
         <item name="polkaAction">#19544C</item>
         <item name="polkaTint">#DFF2EC</item>
     </style>
 
     <style name="PaletteClay">
+        <item name="polkaCanvas">#EBE4DA</item>
+        <item name="polkaPaper">#F4EEE5</item>
+        <item name="polkaInput">#F1EBE2</item>
+        <item name="polkaLine">#D2C6B9</item>
+        <item name="polkaNeutralBadge">#E7DDD1</item>
         <item name="polkaAccent">@color/clay</item>
         <item name="polkaAction">#873924</item>
         <item name="polkaTint">#FBEAE3</item>
