@@ -110,7 +110,7 @@ public final class RecommendationActivity extends NavigationActivity {
         add(body, hero, 12, dp(135));
 
         add(body, heading("Что почитаем дальше?", 30), 15);
-        add(body, label("Три книги по твоей истории чтения и пожеланию.", 15, R.color.muted), 3);
+        add(body, label("Пять книг по твоей истории чтения и пожеланию.", 15, R.color.muted), 3);
         TextView wishLabel = label("Пожелание · необязательно", 14, R.color.ink);
         wishLabel.setTypeface(MEDIUM);
         add(body, wishLabel, 17);
@@ -470,7 +470,7 @@ public final class RecommendationActivity extends NavigationActivity {
                 picks = new ArrayList<>(previous);
                 picks.addAll(loaded);
                 collectionWish = requestedWish;
-                message = loaded.size() == 3 ? "Подборка готова." : "Нашли меньше трёх новых книг.";
+                message = loaded.size() == RecommendationEngine.BATCH_SIZE ? "Подборка готова." : "Нашли меньше пяти новых книг.";
             }
             changed();
         }

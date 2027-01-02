@@ -40,18 +40,19 @@ final class RecommendationEngine {
     }
 
     private static final String ENDPOINT = "https://api.deepseek.com/chat/completions";
+    static final int BATCH_SIZE = 5;
     private static final int MAX_SHELF_BOOKS = 60;
-    private static final int MAX_RESPONSE_BYTES = 512 * 1024;
-    private static final int RESPONSE_TIMEOUT_SECONDS = 240;
+    private static final int MAX_RESPONSE_BYTES = 96_000;
+    private static final int RESPONSE_TIMEOUT_SECONDS = 60;
     private static final String SYSTEM_PROMPT = """
-        Ты личный библиотекарь приложения «Полка». Предложи девять разных реально существующих произведений,
+        Ты личный библиотекарь приложения «Полка». Предложи пять разных реально существующих произведений,
         доступных на русском языке. Используй общепринятые русские названия и полные имена авторов в форме
         «Имя Фамилия», если автор не известен под однословным именем. Старайся, чтобы у всех кандидатов были
         разные авторы. Исключи все произведения из shelf и previous, даже если отличаются перевод,
         написание названия, издание, псевдоним или форма имени автора. Для каждой книги укажи в aliases
         оригинальное название и известные варианты русского перевода. Не придумывай варианты.
 
-        Предложи три книги в каждой категории и внутри каждой поставь самые подходящие первыми.
+        Расположи книги в порядке убывания соответствия пожеланию и вкусам читателя.
         taste — «В твоём вкусе», книги, близкие к тому, что понравилось читателю.
         new — «Что-то новое», книги, которые открывают соседний жанр, тему или стиль.
         surprise — «Неожиданный выбор», книги с менее очевидной связью или контрастом.
@@ -61,7 +62,7 @@ final class RecommendationEngine {
         и небольшие повести объёмом примерно до 150 страниц. Только при таком пожелании исключи большие
         романы, сборники и циклы. Если сомневаешься в объёме, выбери другое произведение.
         Не указывай точное число страниц, поскольку оно зависит от издания.
-        Перед выдачей проверь, что каждый из девяти кандидатов соответствует пожеланию читателя.
+        Перед выдачей проверь, что каждый из пяти вариантов соответствует пожеланию читателя.
         Замени любого кандидата, если для соблюдения пожелания нужно натягивать обоснование.
         Отзывы важнее оценок, а отсутствие оценки или отзыва ничего не говорит
         о вкусе. Если полка пуста, ориентируйся на пожелание. Если и его нет, предложи разноплановые книги
@@ -75,7 +76,7 @@ final class RecommendationEngine {
 
         Верни только JSON вида
         {"recommendations":[{"category":"taste","title":"Название","author":"Имя Фамилия","reason":"Обоснование","aliases":["Оригинальное название","Другой перевод"]}]}
-        Ровно девять элементов, по три с category taste, new и surprise.
+        Ровно пять элементов. Укажи category taste для двух книг, new для двух и surprise для одной.
         """;
 
     static final class DeepSeekFailure extends IOException {
@@ -134,10 +135,9 @@ final class RecommendationEngine {
             .put("shelf_size", books.size());
         return new JSONObject()
             .put("model", "deepseek-v4-pro")
-            .put("thinking", new JSONObject().put("type", "enabled"))
-            .put("reasoning_effort", "low")
+            .put("thinking", new JSONObject().put("type", "disabled"))
             .put("response_format", new JSONObject().put("type", "json_object"))
-            .put("max_tokens", 8192)
+            .put("max_tokens", 3000)
             .put("messages", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
                 .put(new JSONObject().put("role", "user").put("content", userData.toString())));
@@ -203,8 +203,8 @@ final class RecommendationEngine {
         Set<String> excluded = readTitles(books);
         for (Pick pick : previous) excluded.addAll(pick.titleKeys());
 
-        List<Pick> candidates = new ArrayList<>();
-        for (int i = 0; i < entries.length(); i++) {
+        List<Pick> picks = new ArrayList<>();
+        for (int i = 0; i < entries.length() && picks.size() < BATCH_SIZE; i++) {
             JSONObject item = entries.optJSONObject(i);
             if (item == null) continue;
             Category category = null;
@@ -228,23 +228,9 @@ final class RecommendationEngine {
             }
             if (!Collections.disjoint(excluded, keys)) continue;
             excluded.addAll(keys);
-            candidates.add(new Pick(title, author, reason, category.label, keys));
+            picks.add(new Pick(title, author, reason, category.label, keys));
         }
 
-        List<Pick> picks = new ArrayList<>();
-        for (Category category : Category.values()) {
-            for (Pick candidate : candidates) {
-                if (category.label.equals(candidate.category())) {
-                    picks.add(candidate);
-                    break;
-                }
-            }
-        }
-        // A category can run out of eligible books after local filtering.
-        for (Pick candidate : candidates) {
-            if (picks.size() == Category.values().length) break;
-            if (!picks.contains(candidate)) picks.add(candidate);
-        }
         return picks;
     }
 
