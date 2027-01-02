@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
@@ -40,7 +41,8 @@ final class RecommendationEngine {
 
     private static final String ENDPOINT = "https://api.deepseek.com/chat/completions";
     private static final int MAX_SHELF_BOOKS = 60;
-    private static final int MAX_RESPONSE_BYTES = 96_000;
+    private static final int MAX_RESPONSE_BYTES = 512 * 1024;
+    private static final int RESPONSE_TIMEOUT_SECONDS = 240;
     private static final String SYSTEM_PROMPT = """
         Ты личный библиотекарь приложения «Полка». Предложи девять разных реально существующих произведений,
         доступных на русском языке. Используй общепринятые русские названия и полные имена авторов в форме
@@ -98,6 +100,9 @@ final class RecommendationEngine {
             throw new DeepSeekFailure("Не удалось разобрать рекомендации DeepSeek. Попробуй ещё раз.");
         } catch (DeepSeekFailure error) {
             throw error;
+        } catch (SocketTimeoutException error) {
+            checkInterrupted();
+            throw new DeepSeekFailure("DeepSeek долго отвечает. Попробуй ещё раз.");
         } catch (IOException error) {
             checkInterrupted();
             throw new DeepSeekFailure("Не удалось связаться с DeepSeek. Проверь подключение к интернету.");
@@ -128,10 +133,11 @@ final class RecommendationEngine {
             .put("shelf", shelf)
             .put("shelf_size", books.size());
         return new JSONObject()
-            .put("model", "deepseek-flash")
-            .put("thinking", new JSONObject().put("type", "disabled"))
+            .put("model", "deepseek-v4-pro")
+            .put("thinking", new JSONObject().put("type", "enabled"))
+            .put("reasoning_effort", "low")
             .put("response_format", new JSONObject().put("type", "json_object"))
-            .put("max_tokens", 3500)
+            .put("max_tokens", 8192)
             .put("messages", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
                 .put(new JSONObject().put("role", "user").put("content", userData.toString())));
@@ -142,7 +148,7 @@ final class RecommendationEngine {
         connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
         connection.setConnectTimeout(8_000);
-        connection.setReadTimeout(25_000);
+        connection.setReadTimeout(RESPONSE_TIMEOUT_SECONDS * 1000);
         connection.setRequestMethod("POST");
         connection.setRequestProperty("Authorization", "Bearer " + key);
         connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
@@ -180,7 +186,7 @@ final class RecommendationEngine {
     private static String readResponse(InputStream input) throws IOException {
         ByteArrayOutputStream response = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(25);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(RESPONSE_TIMEOUT_SECONDS);
         int length;
         while ((length = input.read(buffer)) != -1) {
             checkInterrupted();
